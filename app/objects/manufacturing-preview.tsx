@@ -20,27 +20,54 @@ export default function ManufacturingPreview({ draft, onClose }: { draft: Draft;
     const [seamMode, setSeamMode] = useState(false);
     const [compare3D, setCompare3D] = useState(false);
     const [calibrationBusy, setCalibrationBusy] = useState(false);
+    const [calibrationRequest, setCalibrationRequest] = useState(0);
+    const [calibrationError, setCalibrationError] = useState('');
 
+    // Each file set owns its URLs independently. Generating calibration files
+    // must not revoke the artwork URLs (or vice versa).
     useEffect(() => {
         let current = true;
+        let ownedUrls: string[] = [];
+        setOutput(undefined);
+        setUrls([]);
+        setError('');
         createManufacturingFiles(draft).then(result => {
             if (!current) return;
+            ownedUrls = result.files.map(file => URL.createObjectURL(file.blob));
             setOutput(result);
-            setUrls(result.files.map(file => URL.createObjectURL(file.blob)));
+            setUrls(ownedUrls);
         }).catch(() => { if (current) setError('Manufacturing preview could not be generated.'); });
-        return () => { current = false; };
+        return () => {
+            current = false;
+            ownedUrls.forEach(url => URL.revokeObjectURL(url));
+        };
     }, [draft]);
 
-    useEffect(() => () => [...urls, ...calibrationUrls].forEach(url => URL.revokeObjectURL(url)), [urls, calibrationUrls]);
-
-    async function exportCalibration() {
+    useEffect(() => {
+        if (!calibrationRequest) return;
+        let current = true;
+        let ownedUrls: string[] = [];
+        setCalibrationUrls([]);
+        setCalibrationError('');
         setCalibrationBusy(true);
-        const files = await createCalibrationFiles(draft);
-        setCalibrationUrls(previous => {
-            previous.forEach(url => URL.revokeObjectURL(url));
-            return files.map(file => URL.createObjectURL(file.blob));
+        createCalibrationFiles(draft).then(files => {
+            if (!current) return;
+            ownedUrls = files.map(file => URL.createObjectURL(file.blob));
+            setCalibrationUrls(ownedUrls);
+        }).catch(() => {
+            if (current) setCalibrationError('Calibration files could not be generated. Please retry.');
+        }).finally(() => {
+            if (current) setCalibrationBusy(false);
         });
-        setCalibrationBusy(false);
+        return () => {
+            current = false;
+            ownedUrls.forEach(url => URL.revokeObjectURL(url));
+        };
+    }, [draft, calibrationRequest]);
+
+    function exportCalibration() {
+        setCalibrationBusy(true);
+        setCalibrationRequest(previous => previous + 1);
     }
 
     return (
@@ -59,9 +86,10 @@ export default function ManufacturingPreview({ draft, onClose }: { draft: Draft;
                         {output.profile?.productId === 1414 && <button type="button" onClick={exportCalibration} disabled={calibrationBusy}>{calibrationBusy ? 'Preparing calibration…' : 'Export calibration set'}</button>}
                         <span>{seamMode ? 'Printful template references shown' : 'Panel files shown without guides'}</span>
                     </div>
+                    {calibrationError && <p role="alert">{calibrationError}</p>}
                     {calibrationUrls.length > 0 && <div className={styles.calibrationLinks}>
-                        <strong>Calibration files</strong>
-                        {output.files.map((file, index) => <a key={file.placement.key} href={calibrationUrls[index]} download={`gabayet-printful-1414-calibration-${file.placement.key}.png`}>{file.placement.key}</a>)}
+                        <strong>Download calibration PNGs:</strong>
+                        {output.files.map((file, index) => calibrationUrls[index] && <a key={file.placement.key} href={calibrationUrls[index]} download={`gabayet-printful-1414-calibration-${file.placement.key}.png`}>{file.placement.key.replaceAll('_', ' ')}</a>)}
                     </div>}
                     {seamMode && <p className={styles.note}>Compare each exported panel with the supplier reference below. The reference shows the safe area; this is not a seam-mapping certification.</p>}
                     <div className={styles.manufacturingGrid}>
