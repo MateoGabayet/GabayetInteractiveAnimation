@@ -12,6 +12,7 @@ import { drawLayers, exportArtwork, layerBox } from './render';
 import styles from './studio.module.css';
 
 const PAGE_SIZE = 18;
+const SAVED_PAGE_SIZE = 8;
 const EMPTY_LAYERS: Layer[] = [];
 const COLOR_NAMES = ['Chalk', 'Ink', 'Stone'];
 const clamp = (value: number) => Math.round(Math.max(0, Math.min(100, value)));
@@ -48,6 +49,54 @@ function StencilTile({ asset, onAdd, disabled }: {
     );
 }
 
+function SavedDesignThumbnail({ draft }: { draft: Draft }) {
+    const canvas = useRef<HTMLCanvasElement>(null);
+    const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+    const product = PRODUCTS[draft.product];
+    const wrapped = getCoverage(draft, draft.product, draft.side) === 'all-over';
+    const opposite: Side = draft.side === 'front' ? 'back' : 'front';
+    const side = !wrapped && !draft.designs[`${draft.product}:${draft.side}`]?.length
+        && draft.designs[`${draft.product}:${opposite}`]?.length ? opposite : draft.side;
+    const [left, top, areaWidth, height] = getArea(draft, draft.product, side);
+    const width = wrapped ? areaWidth * 2 : areaWidth;
+    const color = draft.colors[draft.product] ?? COLORS[0];
+    const path = side === 'back' && draft.product === 'shirt' ? PRODUCTS.shirt.back : product.path;
+    const label = wrapped ? 'Continuous wrap' : side === 'front' ? 'Front' : 'Back';
+
+    useEffect(() => {
+        let current = true;
+        setState('loading');
+        const layers = wrapped ? getWrapLayers(draft, draft.product) : draft.designs[`${draft.product}:${side}`] ?? EMPTY_LAYERS;
+        const ids = [...new Set(layers.map(layer => layer.asset))];
+        Promise.all(ids.map(async id => [id, await loadStencil(id)] as const)).then(entries => {
+            if (!current || !canvas.current) return;
+            drawLayers(canvas.current, layers, new Map(entries), document.createElement('canvas'), undefined, wrapped);
+            setState('ready');
+        }).catch(() => { if (current) setState('error'); });
+        return () => { current = false; };
+    }, [draft, side, wrapped]);
+
+    const scale = 320 / Math.max(width, height);
+    return (
+        <div className={styles.thumbnail} role="img"
+            aria-label={state === 'error' ? `${product.label} preview unavailable`
+                : `${product.label}, ${label.toLowerCase()} design preview`}>
+            {wrapped ? <div className={styles.thumbnailWrap} style={{ aspectRatio: `${width} / ${height}`, background: color }}>
+                <canvas ref={canvas} width={Math.max(1, Math.round(width * scale))} height={Math.max(1, Math.round(height * scale))} aria-hidden="true" />
+            </div> : <div className={styles.thumbnailObject}>
+                <svg viewBox="0 0 520 520" aria-hidden="true">
+                    <path d={path} fill={color} fillRule="evenodd" stroke="#282623" strokeWidth="3" strokeLinejoin="round" />
+                    <path d={product.seams} fill="none" stroke="#928779" strokeWidth="2" opacity=".65" />
+                </svg>
+                <canvas ref={canvas} width={Math.max(1, Math.round(width * scale))} height={Math.max(1, Math.round(height * scale))} aria-hidden="true"
+                    style={{ position: 'absolute', left: `${left / 5.2}%`, top: `${top / 5.2}%`, width: `${width / 5.2}%`, height: `${height / 5.2}%` }} />
+            </div>}
+            {state !== 'ready' && <span className={styles.thumbnailMessage}>{state === 'error' ? 'Preview unavailable' : 'Loading preview…'}</span>}
+            <span className={styles.thumbnailLabel}>{label}</span>
+        </div>
+    );
+}
+
 export default function ObjectsStudio() {
     const [history, dispatch] = useReducer(historyReducer, { past: [], present: EMPTY_DRAFT, future: [] });
     const draft = history.present;
@@ -61,6 +110,9 @@ export default function ObjectsStudio() {
     const [page, setPage] = useState(0);
     const [status, setStatus] = useState('');
     const [savedDesigns, setSavedDesigns] = useState<LocalDesign[]>([]);
+    const [savedOpen, setSavedOpen] = useState(false);
+    const [savedPage, setSavedPage] = useState(0);
+    const savedPageCount = Math.max(1, Math.ceil(savedDesigns.length / SAVED_PAGE_SIZE));
     const [exporting, setExporting] = useState(false);
     const [preview, setPreview] = useState({ images: new Map<string, HTMLImageElement>(), failed: false });
     const canvas = useRef<HTMLCanvasElement>(null);
@@ -272,6 +324,8 @@ export default function ObjectsStudio() {
             const next = appendLocalDesign(entries, draft, crypto.randomUUID(), new Date().toISOString(), ASSET_IDS);
             localStorage.setItem(LOCAL_DESIGNS_KEY, JSON.stringify({ version: 1, entries: next }));
             setSavedDesigns(next);
+            setSavedPage(0);
+            setSavedOpen(true);
             setStatus(`Local draft ${String(next.length).padStart(3, '0')} saved. Find it in My designs below.`);
         } catch {
             setStatus('Design could not be saved. Your current design remains open; existing saved designs have not been replaced.');
@@ -325,21 +379,34 @@ export default function ObjectsStudio() {
                 <h1>GABAYET <em>Objects</em></h1>
                 <p>Compose with Mateo Gabayet’s original stencil archive.</p>
             </div>
-            <details className={styles.savedDesigns}>
+            <details className={styles.savedDesigns} open={savedOpen} onToggle={event => setSavedOpen(event.currentTarget.open)}>
                 <summary>My designs · {savedDesigns.length}</summary>
                 <p>Private drafts saved in this browser only. Nothing is published to the Collective Archive.</p>
-                {savedDesigns.length === 0 ? <p>Save a design to keep an editable copy here.</p> : (
-                    <ol reversed>
-                        {savedDesigns.map((entry, index) => ({ entry, index })).reverse().map(({ entry, index }) => (
-                            <li key={entry.id}>
-                                <span><strong>Local draft {String(index + 1).padStart(3, '0')}</strong> · {PRODUCTS[entry.draft.product].label}
-                                    {entry.savedAt && <small>{new Date(entry.savedAt).toLocaleString()}</small>}
-                                </span>
-                                <button type="button" onClick={() => openLocalDesign(entry, index)}>Open design</button>
-                            </li>
-                        ))}
-                    </ol>
-                )}
+                {savedOpen && (savedDesigns.length === 0 ? <p>Save a design to keep an editable copy here.</p> : (
+                    <>
+                        <ol reversed start={savedDesigns.length - savedPage * SAVED_PAGE_SIZE}>
+                            {savedDesigns.map((entry, index) => ({ entry, index })).reverse()
+                                .slice(savedPage * SAVED_PAGE_SIZE, (savedPage + 1) * SAVED_PAGE_SIZE).map(({ entry, index }) => (
+                                <li key={entry.id}>
+                                    <button type="button" className={styles.designCard} onClick={() => openLocalDesign(entry, index)}
+                                        aria-label={`Open local draft ${String(index + 1).padStart(3, '0')}, ${PRODUCTS[entry.draft.product].label}`}>
+                                        <SavedDesignThumbnail draft={entry.draft} />
+                                        <span className={styles.designMeta}>
+                                            <strong>{PRODUCTS[entry.draft.product].label} · {String(index + 1).padStart(3, '0')}</strong>
+                                            {entry.savedAt && <small>{new Date(entry.savedAt).toLocaleString()}</small>}
+                                            <span className={styles.designOpen}>Open design ↗</span>
+                                        </span>
+                                    </button>
+                                </li>
+                            ))}
+                        </ol>
+                        {savedPageCount > 1 && <div className={styles.pagination} aria-label="Saved design pages">
+                            <button disabled={savedPage === 0} onClick={() => setSavedPage(page => page - 1)}>Previous designs</button>
+                            <span>{savedPage + 1} / {savedPageCount}</span>
+                            <button disabled={savedPage + 1 >= savedPageCount} onClick={() => setSavedPage(page => page + 1)}>Next designs</button>
+                        </div>}
+                    </>
+                ))}
             </details>
             <div className={styles.workspace}>
                 <section className={styles.archive} aria-labelledby="archive-heading">

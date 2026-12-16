@@ -162,6 +162,18 @@
 .savedDesigns { border: 1px solid var(--object-line); padding: 12px 16px; margin-bottom: 14px; }
 .savedDesigns summary { cursor: pointer; font-weight: 600; }
 .savedDesigns p { font-size: 12px; color: #59554c; margin: 8px 0; }
-.savedDesigns ol { list-style: none; padding: 0; margin: 12px 0 0; max-height: 260px; overflow: auto; }
-.savedDesigns li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--object-line); font-size: 13px; }
-.savedDesigns li small { display: block; color: #59554c; margin-top: 3px; }
+.savedDesigns ol { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 155px), 1fr)); gap: 12px; }
+.savedDesigns li { min-width: 0; }
+.shell .designCard { display: block; width: 100%; text-align: left; padding: 0; background: #f9f6ee; color: #252421; overflow: hidden; border: 1px solid var(--object-line); border-radius: 0; }
+.designCard:focus-visible { outline: 2px solid #252421; outline-offset: 3px; }
+.thumbnail { position: relative; display: grid; place-items: center; aspect-ratio: 1; background: #e8e3d7; overflow: hidden; }
+.thumbnailObject { width: 90%; aspect-ratio: 1; position: relative; }
+.thumbnailObject svg { display: block; width: 100%; height: 100%; }
+.thumbnailWrap { width: 94%; max-height: 82%; display: grid; place-items: center; }
+.thumbnailWrap canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
+.thumbnailLabel, .thumbnailMessage { background: #f9f6ee; color: #252421; padding: 3px 6px; font-size: 10px; }
+.thumbnailLabel { position: absolute; bottom: 5px; left: 5px; }
+.thumbnailMessage { position: absolute; top: 5px; left: 5px; }
+.designMeta { display: block; padding: 9px; font-size: 12px; }
+.designMeta small { display: block; color: #59554c; margin-top: 3px; }
+.designOpen { display: block; margin-top: 7px; font-size: 11px; text-decoration: underline; }
