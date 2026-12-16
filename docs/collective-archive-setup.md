@@ -147,3 +147,9 @@ redirects and credentials separately, add shared rate limiting (current limits
 are per server process, in addition to Supabase Auth's limits), moderation,
 consent withdrawal and a removal workflow. Do not enable anonymous writes or
 alter the migration's read-only public grants.
+
+`vercel.json` disables automatic Git deployments specifically for
+`objects-recovery`, so pushing this development milestone does not deploy it.
+Other branches keep their existing behavior. Remove this branch restriction only
+when deployment is explicitly approved. See Vercel's
+[Git configuration](https://vercel.com/docs/project-configuration/git-configuration).
