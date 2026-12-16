@@ -3,25 +3,15 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ASSET_IDS } from '../../../lib/assets';
-import { PRODUCTS, readDraft } from '../design';
-import type { Draft } from '../design';
+import { PRODUCTS, readPublicEntry } from '../design';
+import type { PublicEntry } from '../design';
 import SavedDesignThumbnail from '../saved-design-thumbnail';
 import styles from '../studio.module.css';
 
-type Entry = { id: string; number: string; draft: Draft };
-type ArchiveState = { kind: 'loading' | 'unconfigured' | 'error' | 'ready'; entries: Entry[]; hasMore: boolean };
+type ArchiveState = { kind: 'loading' | 'unconfigured' | 'error' | 'ready'; entries: PublicEntry[]; hasMore: boolean };
 const PAGE_SIZE = 12;
 const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-
-function readEntry(row: unknown): Entry {
-    if (!row || typeof row !== 'object') throw Error('Invalid archive entry');
-    const value = row as Record<string, unknown>;
-    const number = String(value.object_number);
-    if (typeof value.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(value.id)
-        || !/^[1-9][0-9]*$/.test(number)) throw Error('Invalid archive identity');
-    return { id: value.id, number, draft: readDraft(JSON.stringify(value.composition), ASSET_IDS) };
-}
 
 export default function Archive() {
     const [page, setPage] = useState(0);
@@ -39,7 +29,7 @@ export default function Archive() {
             try {
                 const url = new URL('/rest/v1/collective_designs', projectUrl);
                 if (url.protocol !== 'https:') throw Error('HTTPS required');
-                url.searchParams.set('select', 'id,object_number,composition');
+                url.searchParams.set('select', 'id,object_number::text,composition');
                 url.searchParams.set('status', 'eq.published');
                 url.searchParams.set('order', 'object_number.desc');
                 url.searchParams.set('offset', String(page * PAGE_SIZE));
@@ -52,7 +42,7 @@ export default function Archive() {
                 if (!response.ok) throw Error('Archive request failed');
                 const rows: unknown = await response.json();
                 if (!Array.isArray(rows)) throw Error('Invalid archive response');
-                const entries = rows.slice(0, PAGE_SIZE).map(readEntry);
+                const entries = rows.slice(0, PAGE_SIZE).map(row => readPublicEntry(row, ASSET_IDS));
                 if (!controller.signal.aborted) setState({ kind: 'ready', entries, hasMore: rows.length > PAGE_SIZE });
             } catch {
                 if (!controller.signal.aborted) setState({ kind: 'error', entries: [], hasMore: false });
@@ -67,6 +57,7 @@ export default function Archive() {
             <nav className={styles.archiveNav} aria-label="Objects navigation">
                 <Link href="/objects">← Create an object</Link>
                 <Link href="/gallery">SVG gallery</Link>
+                <Link href="/objects/founder">Founder sign-in</Link>
             </nav>
         </header>
         <div className={styles.title}>
@@ -90,6 +81,7 @@ export default function Archive() {
                         <div className={styles.designMeta}>
                             <strong>OBJECT No. {entry.number.padStart(6, '0')}</strong>
                             <p>{PRODUCTS[entry.draft.product].label}</p>
+                            <Link href={`/objects/remix/${entry.id}`} target="_blank" rel="noopener noreferrer">Open & remix ↗</Link>
                         </div>
                     </li>)}
                 </ul>}

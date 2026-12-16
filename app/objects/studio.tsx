@@ -50,8 +50,8 @@ function StencilTile({ asset, onAdd, disabled }: {
     );
 }
 
-export default function ObjectsStudio() {
-    const [history, dispatch] = useReducer(historyReducer, { past: [], present: EMPTY_DRAFT, future: [] });
+export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialDraft?: Draft; sourceNumber?: string }) {
+    const [history, dispatch] = useReducer(historyReducer, { past: [], present: initialDraft ?? EMPTY_DRAFT, future: [] });
     const draft = history.present;
     function setDraft(update: Draft | ((previous: Draft) => Draft), group?: string) {
         dispatch({ type: 'edit', update, group, time: Date.now() });
@@ -106,14 +106,15 @@ export default function ObjectsStudio() {
             const entries = readLocalDesigns(localStorage.getItem(LOCAL_DESIGNS_KEY), localStorage.getItem(DRAFT_KEY), ASSET_IDS);
             setSavedDesigns(entries);
             const latest = entries.at(-1);
-            if (latest) {
+            if (latest && !initialDraft) {
                 dispatch({ type: 'restore', draft: latest.draft });
                 setStatus('Latest local design restored.');
             }
         } catch {
             setStatus('The saved design could not be restored.');
         }
-    }, []);
+        if (initialDraft) setStatus(`Remixing OBJECT No. ${sourceNumber?.padStart(6, '0')}. The original is unchanged. Save design to keep your own private copy.`);
+    }, [initialDraft, sourceNumber]);
 
     useEffect(() => {
         let current = true;
@@ -347,7 +348,8 @@ export default function ObjectsStudio() {
             </div>
             <details className={styles.savedDesigns} open={savedOpen} onToggle={event => setSavedOpen(event.currentTarget.open)}>
                 <summary>My designs · {savedDesigns.length}</summary>
-                <p>Private drafts saved in this browser only. Nothing is published to the Collective Archive.</p>
+                <p>Private drafts saved in this browser only. Nothing is published automatically.</p>
+                <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Founder publishing ↗</Link>
                 {savedOpen && (savedDesigns.length === 0 ? <p>Save a design to keep an editable copy here.</p> : (
                     <>
                         <ol reversed start={savedDesigns.length - savedPage * SAVED_PAGE_SIZE}>

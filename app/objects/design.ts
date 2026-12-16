@@ -76,6 +76,7 @@ export const COVERAGE_LABELS: Record<Coverage, string> = {
 export const DRAFT_KEY = 'gabayet-objects-v1';
 export type Placement = `${Product}:${Side}`;
 export type Draft = {
+    remixOf?: string;
     product: Product;
     side: Side;
     colors: Partial<Record<Product, string>>;
@@ -156,6 +157,10 @@ export function readDraft(raw: string, assets: Set<string>): Draft {
     const coverages: NonNullable<Draft['coverages']> = {};
     const methods: NonNullable<Draft['methods']> = {};
     const draft: Draft = { ...EMPTY_DRAFT, product: saved.product, side: saved.side, colors: {}, designs: {}, areas, coverages, methods, wraps: {} };
+    if (saved.remixOf !== undefined) {
+        if (typeof saved.remixOf !== 'string' || !PUBLIC_ID.test(saved.remixOf)) throw Error('Invalid remix source');
+        draft.remixOf = saved.remixOf;
+    }
     for (const product of Object.keys(PRODUCTS) as Product[]) {
         const color = saved.colors?.[product];
         if (COLORS.some(option => option === color)) draft.colors[product] = color;
@@ -239,4 +244,41 @@ export function readLocalDesigns(raw: string | null, legacy: string | null, asse
 export function appendLocalDesign(entries: LocalDesign[], draft: Draft, id: string, savedAt: string, assets: Set<string>): LocalDesign[] {
     if (entries.length >= MAX_LOCAL_DESIGNS) throw Error('Local design library is full');
     return readLocalDesigns(JSON.stringify({ version: 1, entries: [...entries, { id, savedAt, draft }] }), null, assets);
+}
+
+export const PUBLIC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export type PublicEntry = { id: string; number: string; draft: Draft };
+
+export function readPublicEntry(row: unknown, assets: Set<string>): PublicEntry {
+    if (!row || typeof row !== 'object') throw Error('Invalid archive entry');
+    const value = row as Record<string, unknown>;
+    if (typeof value.id !== 'string' || !PUBLIC_ID.test(value.id)
+        || typeof value.object_number !== 'string' || !/^[1-9][0-9]*$/.test(value.object_number)) {
+        throw Error('Invalid archive identity');
+    }
+    return { id: value.id, number: value.object_number, draft: readDraft(JSON.stringify(value.composition), assets) };
+}
+
+export function publicationSnapshot(raw: unknown, assets: Set<string>): { composition: Draft & { version: 1 }; remixOf: string | null } {
+    const serialized = JSON.stringify(raw);
+    if (!serialized || new TextEncoder().encode(serialized).length > 262144) throw Error('Composition is too large');
+    const draft = readDraft(serialized, assets);
+    const { product, side } = draft;
+    const cleanLayers = (layers: Layer[]) => layers.map((layer, index) => ({
+        id: `layer-${index + 1}`, asset: layer.asset, color: layer.color,
+        x: layer.x, y: layer.y, size: layer.size, rotation: layer.rotation,
+    }));
+    const composition: Draft & { version: 1 } = {
+        version: 1, product, side, colors: {}, designs: {}, areas: {}, coverages: {}, methods: {}, wraps: {},
+    };
+    if (draft.colors[product]) composition.colors[product] = draft.colors[product];
+    if (draft.methods?.[product]) composition.methods![product] = draft.methods[product];
+    for (const face of ['front', 'back'] as Side[]) {
+        const placement: Placement = `${product}:${face}`;
+        composition.designs[placement] = cleanLayers(draft.designs[placement] ?? []);
+        if (draft.areas?.[placement]) composition.areas![placement] = [...draft.areas[placement]!];
+        if (draft.coverages?.[placement]) composition.coverages![placement] = draft.coverages[placement];
+    }
+    if (draft.wraps?.[product]) composition.wraps![product] = cleanLayers(draft.wraps[product]!);
+    return { composition, remixOf: draft.remixOf ?? null };
 }
