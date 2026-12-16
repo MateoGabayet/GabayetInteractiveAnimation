@@ -1,6 +1,6 @@
 {
  "name":"gabayet-live-studio","version":"1.0.0","private":true,
- "scripts":{"dev":"next dev --turbopack","build":"next build --turbopack","start":"next start","check":"tsc --noEmit","test":"node --experimental-strip-types --test tests/scene.test.mjs"},
- "dependencies":{"next":"16.4.3","react":"19.3.1","react-dom":"19.3.1","peerjs":"1.5.5","qrcode-generator":"1.4.4"},
- "devDependencies":{"@types/node":"^22","@types/react":"^19","@types/react-dom":"^19","typescript":"^5"}
+ "scripts":{"dev":"next dev --turbopack","build":"next build --turbopack","start":"next start","check":"tsc --noEmit","test":"node --experimental-strip-types --test tests/*.test.mjs"},
+ "dependencies":{"next":"16.4.3","react":"19.3.1","react-dom":"19.3.1","peerjs":"1.5.5","qrcode-generator":"1.4.4","three":"0.187.0"},
+ "devDependencies":{"@types/node":"^22","@types/react":"^19","@types/react-dom":"^19","@types/three":"0.187.0","typescript":"^5"}
 }
