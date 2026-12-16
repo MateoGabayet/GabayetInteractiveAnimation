@@ -1,6 +1,6 @@
 import { loadStencil } from '../../lib/assets';
 import { certificationBlockers, getManufacturingProfile, type ManufacturingPlacement, type ManufacturingProfile } from '../../lib/printful-profiles';
-import { PRINTFUL_1414_COMPOSITION } from '../../lib/printful-1414-mapping';
+import { calibrationMarkerId, calibrationPanelId, coverScale, PRINTFUL_1414_COMPOSITION, segmentCoordinate, segmentOffset } from '../../lib/printful-1414-mapping';
 import { COLORS, getWrapLayers } from './design';
 import type { Draft, Layer } from './design';
 
@@ -66,18 +66,22 @@ function drawComposition(canvas: HTMLCanvasElement, layers: Layer[], images: Map
     const segments = segmentsFor(placement);
     const virtualWidth = segments.reduce((total, segment) => total + segment.width, 0);
     const virtualHeight = Math.max(...segments.map(segment => segment.height));
-    const scale = Math.min(canvas.width / virtualWidth, canvas.height / virtualHeight);
+    const scale = coverScale(canvas.width, canvas.height, virtualWidth, virtualHeight);
     const offsetX = (canvas.width - virtualWidth * scale) / 2;
     const offsetY = (canvas.height - virtualHeight * scale) / 2;
 
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = background;
     context.fillRect(0, 0, canvas.width, canvas.height);
-    let segmentOffset = 0;
-    for (const segment of segments) {
+    segments.forEach((segment, segmentIndex) => {
+        const panelLeft = offsetX + segmentOffset(segments, segmentIndex) * scale;
+        context.save();
+        context.beginPath();
+        context.rect(panelLeft, offsetY, segment.width * scale, segment.height * scale);
+        context.clip();
         for (const layer of canonical) {
             const nearest = Math.round((segment.x + segment.width / 2 - layer.centerX) / space.width);
-            const centerX = (segmentOffset + layer.centerX + nearest * space.width - segment.x) * scale + offsetX;
+            const centerX = (segmentOffset(segments, segmentIndex) + layer.centerX + nearest * space.width - segment.x) * scale + offsetX;
             const centerY = (layer.centerY - segment.y) * scale + offsetY;
             ink.clearRect(0, 0, scratch.width, scratch.height);
             ink.save();
@@ -91,53 +95,60 @@ function drawComposition(canvas: HTMLCanvasElement, layers: Layer[], images: Map
             ink.globalCompositeOperation = 'source-over';
             context.drawImage(scratch, 0, 0);
         }
-        segmentOffset += segment.width;
-    }
+        context.restore();
+    });
 }
 
-function drawCalibration(canvas: HTMLCanvasElement, placement: ManufacturingPlacement, background: string) {
+function drawCalibration(canvas: HTMLCanvasElement, placement: ManufacturingPlacement, background: string, panelIndex: number) {
     const context = canvas.getContext('2d')!;
     const segments = segmentsFor(placement);
     const virtualWidth = segments.reduce((total, segment) => total + segment.width, 0);
     const virtualHeight = Math.max(...segments.map(segment => segment.height));
-    const scale = Math.min(canvas.width / virtualWidth, canvas.height / virtualHeight);
+    const scale = coverScale(canvas.width, canvas.height, virtualWidth, virtualHeight);
     const offsetX = (canvas.width - virtualWidth * scale) / 2;
     const offsetY = (canvas.height - virtualHeight * scale) / 2;
+    const panelKey = placement.key as 'front' | 'back' | 'sleeve_left' | 'sleeve_right';
+    const panelId = calibrationPanelId(panelKey);
     context.fillStyle = background;
     context.fillRect(0, 0, canvas.width, canvas.height);
-    let segmentOffset = 0;
     segments.forEach((segment, segmentIndex) => {
-        const left = offsetX + segmentOffset * scale;
+        const left = offsetX + segmentOffset(segments, segmentIndex) * scale;
         const top = offsetY;
         const width = segment.width * scale;
         const height = segment.height * scale;
         context.fillStyle = segmentIndex % 2 ? '#1d4ed833' : '#d9362033';
         context.fillRect(left, top, width, height);
-        context.strokeStyle = '#24211dcc';
-        context.lineWidth = Math.max(2, scale * 0.7);
-        for (let x = 0; x <= segment.width; x += 10) {
-            const position = left + x * scale;
-            context.beginPath();
-            context.moveTo(position, top);
-            context.lineTo(position, top + height);
-            context.stroke();
-        }
-        for (let y = 0; y <= segment.height; y += 10) {
-            const position = top + y * scale;
-            context.beginPath();
-            context.moveTo(left, position);
-            context.lineTo(left + width, position);
-            context.stroke();
-        }
         context.fillStyle = '#171513';
-        context.font = `${Math.max(24, 110 * scale)}px Arial`;
-        context.fillText(`${segmentIndex + 1}`, left + 18 * scale, top + 70 * scale);
+        context.font = `${Math.max(20, 80 * scale)}px Arial`;
+        context.fillText(calibrationMarkerId(panelKey, panelIndex, segmentIndex), left + 16 * scale, top + 120 * scale);
         context.fillStyle = segmentIndex % 2 ? '#164e63' : '#991b1b';
         context.beginPath();
         context.arc(left + width / 2, top + height / 2, Math.max(12, 28 * scale), 0, Math.PI * 2);
         context.fill();
-        segmentOffset += segment.width;
+        context.fillStyle = '#171513';
+        context.font = `${Math.max(15, 52 * scale)}px Arial`;
+        context.fillText(`x${String(Math.round(segmentCoordinate(segment, 0))).padStart(3, '0')}`, left + 8 * scale, top + height - 10 * scale);
+        context.fillText(`x${String(Math.round(segmentCoordinate(segment, segment.width))).padStart(3, '0')}`, left + width - 90 * scale, top + height - 10 * scale);
     });
+    context.strokeStyle = '#24211dcc';
+    context.lineWidth = Math.max(2, scale * 0.7);
+    for (let x = 0; x <= virtualWidth; x += 10) {
+        const position = offsetX + x * scale;
+        context.beginPath();
+        context.moveTo(position, offsetY);
+        context.lineTo(position, offsetY + virtualHeight * scale);
+        context.stroke();
+    }
+    for (let y = 0; y <= virtualHeight; y += 10) {
+        const position = offsetY + y * scale;
+        context.beginPath();
+        context.moveTo(offsetX, position);
+        context.lineTo(offsetX + virtualWidth * scale, position);
+        context.stroke();
+    }
+    context.fillStyle = '#171513';
+    context.font = `${Math.max(26, 115 * scale)}px Arial`;
+    context.fillText(`${panelId} · ${placement.key.replace('_', ' ')}`, offsetX + 18 * scale, offsetY + 72 * scale);
     context.strokeStyle = '#facc15';
     context.lineWidth = Math.max(3, scale * 1.2);
     context.setLineDash([16, 10]);
@@ -164,11 +175,11 @@ export async function createManufacturingFiles(draft: Draft): Promise<Manufactur
 export async function createCalibrationFiles(draft: Draft): Promise<ManufacturingFile[]> {
     const profile = getManufacturingProfile(1414, 33939);
     if (!profile) return [];
-    return Promise.all(profile.placements.map(async placement => {
+    return Promise.all(profile.placements.map(async (placement, panelIndex) => {
         const canvas = document.createElement('canvas');
         canvas.width = placement.width;
         canvas.height = placement.height;
-        drawCalibration(canvas, placement, draft.colors.shirt ?? COLORS[0]);
+        drawCalibration(canvas, placement, draft.colors.shirt ?? COLORS[0], panelIndex);
         return { placement, blob: await canvasBlob(canvas), mapping: placement.mapping };
     }));
 }

@@ -75,10 +75,17 @@ treating the current editor wrap as a finished bleed specification.
 The live 1414 template images were inspected rather than inferred from the
 product name. Template `1011156` labels the sleeve “Front left” on the left
 and “Back left” on the right. Template `1011157` labels it “Back right” on the
-left and “Front right” on the right. The renderer therefore uses normal and
-mirrored candidate orientations for the two sleeves. This identifies their
-visual reading direction, but does not verify how the editor UV surface maps to
-factory cut lines; sleeve outputs remain non-certified.
+left and “Front right” on the right. The renderer uses independent left and
+right side-seam segments in that order. This identifies their visual reading
+direction, but does not verify how the editor UV surface maps to factory cut
+lines; sleeve outputs remain non-certified.
+
+The templates identify the torso safe areas and the sleeve reading order, but
+do not publish numeric shoulder, armhole, or side-seam UV coordinates. The
+shared mapping uses those visible order constraints to place independent sleeve
+segments around the existing garment wrap. Calibration exports are required to
+measure the remaining factory alignment in Design Maker; they do not promote
+the candidate mapping to production status.
 
 ## Objects export comparison
 
