@@ -104,7 +104,7 @@ export default function ObjectsStudio() {
         dispatch({ type: 'edit', update, group, time: Date.now() });
     }
     const [archive, setArchive] = useState(STENCILS);
-    const [show3D, setShow3D] = useState(false);
+    const [viewOverride, setViewOverride] = useState<{ key: string; show3D: boolean } | null>(null);
     const [selected, setSelected] = useState<string>();
     const [query, setQuery] = useState('');
     const [page, setPage] = useState(0);
@@ -122,6 +122,10 @@ export default function ObjectsStudio() {
     const placement = `${draft.product}:${draft.side}` as const;
     const coverage = getCoverage(draft, draft.product, draft.side);
     const wrapped = coverage === 'all-over';
+    const viewKey = `${draft.product}:${wrapped ? 'wrap' : 'flat'}`;
+    // A continuous print is easier to understand on the object itself.
+    // Manual view choices last until the product or wrap mode changes.
+    const show3D = viewOverride?.key === viewKey ? viewOverride.show3D : wrapped;
     const [left, top, areaWidth, height] = getArea(draft, draft.product, draft.side);
     const width = wrapped ? areaWidth * 2 : areaWidth;
     const path = draft.side === 'back' && draft.product === 'shirt' ? PRODUCTS.shirt.back : product.path;
@@ -133,6 +137,10 @@ export default function ObjectsStudio() {
     const pageCount = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
     const layerLimit = wrapped ? MAX_WRAP_LAYERS : MAX_LAYERS;
     const atLimit = layers.length >= layerLimit;
+
+    useEffect(() => {
+        setViewOverride(previous => previous?.key === viewKey ? previous : null);
+    }, [viewKey]);
 
     useEffect(() => {
         const shuffled = [...STENCILS];
@@ -184,6 +192,7 @@ export default function ObjectsStudio() {
     }
 
     function chooseCoverage(choice: Coverage) {
+        if (choice === 'all-over') setViewOverride(null);
         setStatus('');
         setDraft(previous => ({
             ...withCoverage(previous, choice),
@@ -335,6 +344,7 @@ export default function ObjectsStudio() {
     function openLocalDesign(entry: LocalDesign, index: number) {
         if (!window.confirm('Open this saved design? Unsaved changes in the editor will be replaced.')) return;
         dispatch({ type: 'restore', draft: entry.draft });
+        setViewOverride(null);
         setSelected(undefined);
         setStatus(`Local draft ${String(index + 1).padStart(3, '0')} opened. Saving will create a new draft.`);
     }
@@ -446,6 +456,7 @@ export default function ObjectsStudio() {
                             value={draft.methods?.[draft.product] ?? (coverage === 'all-over' && draft.product !== 'mug' ? 'all-over' : PRODUCT_METHODS[draft.product][0])}
                             onChange={event => {
                                 const method = event.target.value as PrintMethod;
+                                if (method === 'all-over') setViewOverride(null);
                                 setDraft(previous => ({
                                     ...withCoverage(previous, method === 'all-over' ? 'all-over'
                                         : coverage === 'all-over' && previous.product !== 'mug' ? 'standard' : coverage),
@@ -469,10 +480,16 @@ export default function ObjectsStudio() {
                     </div>
                     </fieldset>
                     <div className={styles.viewToolbar}>
-                        <button className={styles.view3D} aria-pressed={show3D}
-                            title={show3D ? 'Return to the flat editor' : 'Open the 3D editor'}
-                            onClick={() => setShow3D(!show3D)}>3D</button>
+                        <div className={styles.actions} role="group" aria-label="Product view">
+                            <button aria-pressed={show3D} onClick={() => setViewOverride({ key: viewKey, show3D: true })}>3D object</button>
+                            <button aria-pressed={!show3D} onClick={() => setViewOverride({ key: viewKey, show3D: false })}>
+                                {wrapped ? 'Flat wrap' : '2D object'}
+                            </button>
+                        </div>
                     </div>
+                    {wrapped && <p className={styles.note}>{show3D
+                        ? 'All-over print · See the design on the object. Choose Flat wrap for precise placement or seam editing.'
+                        : 'Flat wrap · Edit the full print surface here, then select 3D object to see it on the product.'}</p>}
                     {show3D ? <GarmentPreview draft={draft} selected={selected}
                         onSelect={setSelected} onChange={updateLayer}
                         onSide={side => setDraft(previous => ({ ...previous, side }))} /> : <div className={styles.stage}
