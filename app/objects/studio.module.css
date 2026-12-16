@@ -197,3 +197,53 @@
 .publicationReview p, .founderForm p { line-height: 1.6; }
 .consent { display: flex; align-items: flex-start; gap: 12px; margin-block: 24px; line-height: 1.6; }
 .consent input { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: #252421; }
+
+
+/* Objects editor: use the full desktop canvas, without widening other archive pages. */
+.editorShell { max-width: none; width: 100%; padding-inline: clamp(8px, 1vw, 20px); }
+.editorShell .title { padding: 18px 0 16px; }
+.editorShell .title h1 { font-size: clamp(32px, 4.4vw, 66px); }
+.editorShell .workspace { grid-template-columns: minmax(250px, 1fr) minmax(0, 2.4fr) minmax(250px, 1fr); }
+.editorShell .archive, .editorShell .inspector { padding: 12px; }
+.editorShell .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.editorShell .tiles button { padding: 8px 4px; font-size: 11px; }
+.editorShell .tiles canvas { height: auto; aspect-ratio: 1; max-height: 200px; object-fit: contain; }
+.editorShell .stage, .editorShell .modelViewport { width: min(100%, 820px); }
+.editorShell .layers { max-height: min(40vh, 320px); }
+.editorShell .layers li { grid-template-columns: minmax(0, 1fr) auto auto; }
+.editorShell .layers li button:nth-child(2) { padding-inline: 6px; font-size: 11px; }
+.editorShell .layers li .removeLayer { min-width: 32px; min-height: 32px; padding: 4px 6px; text-align: center; font-size: 21px; line-height: 1; }
+
+/* Use an original stencil as a monochrome 20%-opacity hover texture.
+   It follows the foreground color, so selected dark buttons use white ink. */
+.editorShell button:not(.swatch):not(.designCard) { position: relative; isolation: isolate; }
+.editorShell .tiles button { isolation: auto; }
+.editorShell button:not(.swatch):not(.designCard)::before {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    z-index: -1;
+    pointer-events: none;
+    background: currentColor;
+    mask-image: var(--button-stencil, none);
+    mask-position: center;
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    opacity: 0;
+    transition: opacity .15s ease;
+}
+.editorShell .tiles button::before { content: none; }
+@media (hover: hover) {
+    .editorShell button:not(:disabled):hover::before { opacity: .2; }
+}
+.editorShell button:not(:disabled):focus-visible::before { opacity: .2; }
+
+@media (max-width: 1050px) {
+    .editorShell .workspace { grid-template-columns: minmax(0, 1fr) minmax(250px, .55fr); }
+    .editorShell .archive { grid-column: 1 / -1; grid-row: 2; border-top: 1px solid var(--object-line); }
+    .editorShell .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+    .editorShell .workspace { display: flex; flex-direction: column; }
+    .editorShell .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

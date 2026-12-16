@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useReducer, useRef, useState } from 'react';
-import type { PointerEvent } from 'react';
+import type { CSSProperties, PointerEvent } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { ASSET_IDS, colorStencil, loadStencil, STENCILS } from '../../lib/assets';
@@ -12,7 +12,7 @@ import { drawLayers, exportArtwork, layerBox } from './render';
 import styles from './studio.module.css';
 import SavedDesignThumbnail from './saved-design-thumbnail';
 
-const PAGE_SIZE = 18;
+const PAGE_SIZE = 8;
 const SAVED_PAGE_SIZE = 8;
 const EMPTY_LAYERS: Layer[] = [];
 const COLOR_NAMES = ['Chalk', 'Ink', 'Stone'];
@@ -57,6 +57,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
         dispatch({ type: 'edit', update, group, time: Date.now() });
     }
     const [archive, setArchive] = useState(STENCILS);
+    const [buttonStencil, setButtonStencil] = useState<string>();
     const [viewOverride, setViewOverride] = useState<{ key: string; show3D: boolean } | null>(null);
     const [selected, setSelected] = useState<string>();
     const [query, setQuery] = useState('');
@@ -94,6 +95,17 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
     useEffect(() => {
         setViewOverride(previous => previous?.key === viewKey ? previous : null);
     }, [viewKey]);
+
+    useEffect(() => {
+        let current = true;
+        const asset = randomItem(STENCILS);
+        if (asset) {
+            colorStencil(asset.id, '#000000').then(image => {
+                if (current) setButtonStencil(`url("${image.toDataURL('image/png')}")`);
+            }).catch(() => { /* Keep the plain button style if the stencil cannot load. */ });
+        }
+        return () => { current = false; };
+    }, []);
 
     useEffect(() => {
         const shuffled = [...STENCILS];
@@ -168,6 +180,11 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
             ...previous,
             designs: { ...previous.designs, [placement]: update(previous.designs[placement] ?? EMPTY_LAYERS) },
         }, group);
+    }
+
+    function removeLayer(id: string) {
+        editLayers(previous => previous.filter(layer => layer.id !== id));
+        if (selected === id) setSelected(undefined);
     }
 
     function updateLayer(id: string, changes: Partial<Layer>) {
@@ -322,7 +339,8 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
     }
 
     return (
-        <main className={styles.shell}>
+        <main className={`${styles.shell} ${styles.editorShell}`}
+            style={{ '--button-stencil': buttonStencil ?? 'none' } as CSSProperties}>
             <header className={styles.header}>
                 <nav className={styles.archiveNav} aria-label="Objects navigation">
                     <Link href="/gallery">← SVG gallery</Link>
@@ -537,6 +555,10 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                                 <button type="button" disabled={atLimit}
                                     aria-label={`Duplicate layer ${layers.length - index}`}
                                     onClick={() => duplicateLayer(layer)}>Duplicate</button>
+                                <button type="button" className={styles.removeLayer}
+                                    aria-label={`Delete layer ${layers.length - index}, ${STENCILS.find(asset => asset.id === layer.asset)?.name ?? 'stencil'}`}
+                                    title="Delete layer (undo available)"
+                                    onClick={() => removeLayer(layer.id)}>×</button>
                             </li>
                         ))}
                     </ol>
@@ -558,10 +580,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                         <div className={styles.actions}>
                             <button disabled={layers.at(-1)?.id === active.id} onClick={() => reorder(active.id, 1)}>Raise</button>
                             <button disabled={layers[0]?.id === active.id} onClick={() => reorder(active.id, -1)}>Lower</button>
-                            <button onClick={() => {
-                                editLayers(previous => previous.filter(layer => layer.id !== active.id));
-                                setSelected(undefined);
-                            }}>Remove</button>
+                            <button onClick={() => removeLayer(active.id)}>Remove</button>
                         </div>
                     </div>}
                 </section>
