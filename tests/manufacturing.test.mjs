@@ -20,7 +20,7 @@ test('versioned all-over profile exposes all panels and blocks certification for
         [0, 100, false], [100, 100, false], [0, 200, false], [0, 200, false],
     ]);
     assert.deepEqual(profile.placements.slice(2).map(placement => placement.compositionSegments.map(segment => [segment.x, segment.width])), [
-        [[0, 50], [150, 50]], [[50, 50], [100, 50]],
+        [[0, 50], [150, 50]], [[100, 50], [50, 50]],
     ]);
     assert.equal(profile.placements[2].templateId, 1011156);
     assert.equal(profile.placements[3].templateId, 1011157);
@@ -53,10 +53,21 @@ test('sleeve segment clipping retains continuous canonical seam coordinates', ()
     assert.equal(segmentCoordinate(left[0], left[0].width), 50);
     assert.equal(segmentCoordinate(left[1], 0), 150);
     assert.equal(segmentOffset(left, 1), 50);
-    assert.equal(segmentCoordinate(right[0], right[0].width), 100);
-    assert.equal(segmentCoordinate(right[1], 0), 100);
+    assert.equal(segmentCoordinate(right[0], right[0].width), 150);
+    assert.equal(segmentCoordinate(right[1], 0), 50);
     assert.equal(calibrationMarkerId('sleeve_left', 2, 0), 'SL-03-S01');
     assert.notEqual(calibrationMarkerId('sleeve_left', 2, 0), calibrationMarkerId('sleeve_right', 3, 0));
+});
+
+test('1414 sleeve reading order follows the observed wearer-relative torso seams', () => {
+    const profile = getManufacturingProfile(1414, 33939);
+    const [front, back, left, right] = profile.placements;
+    assert.deepEqual([front.compositionViewport.x, back.compositionViewport.x], [0, 100]);
+    assert.deepEqual(left.compositionSegments.map(segment => segment.x), [0, 150]);
+    assert.deepEqual(right.compositionSegments.map(segment => segment.x), [100, 50]);
+    assert.equal(segmentCoordinate(left.compositionSegments[0], 0), 0);
+    assert.equal(segmentCoordinate(right.compositionSegments[0], 0), 100);
+    assert.equal(segmentCoordinate(right.compositionSegments[1], 0), 50);
 });
 
 test('manufacturing uses cover scaling to avoid letterboxing while preserving aspect ratio', () => {

@@ -80,6 +80,16 @@ right side-seam segments in that order. This identifies their visual reading
 direction, but does not verify how the editor UV surface maps to factory cut
 lines; sleeve outputs remain non-certified.
 
+Calibration 003 confirmed that the right sleeve must use the template's
+back-right/front-right order rather than the left sleeve's front-left/back-left
+order. The shared mapping now reflects that wearer-relative correspondence:
+the viewer-left front torso edge is paired with the right sleeve's back-right
+segment, while the viewer-right edge is paired with the left sleeve's
+front-left segment. Torso and sleeve exports retain their separate cover
+transforms because their Printful printfiles have different aspect ratios.
+This is an evidence-based correction, not a production certification: numeric
+shoulder, armhole, and side-seam UV coordinates remain unverified.
+
 The templates identify the torso safe areas and the sleeve reading order, but
 do not publish numeric shoulder, armhole, or side-seam UV coordinates. The
 shared mapping uses those visible order constraints to place independent sleeve

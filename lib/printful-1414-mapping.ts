@@ -11,8 +11,8 @@ export const PRINTFUL_1414_MAPPING = {
         { x: 150, y: 0, width: 50, height: 100 },
     ],
     sleeve_right: [
-        { x: 50, y: 0, width: 50, height: 100 },
         { x: 100, y: 0, width: 50, height: 100 },
+        { x: 50, y: 0, width: 50, height: 100 },
     ],
 } as const satisfies Record<string, readonly CompositionSegment[]>;
 

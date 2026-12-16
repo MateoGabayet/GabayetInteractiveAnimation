@@ -1,6 +1,6 @@
 import { PRINTFUL_1414_MAPPING, type CompositionSegment } from './printful-1414-mapping.ts';
 
-export const PRINTFUL_PROFILE_VERSION = '1.0.0';
+export const PRINTFUL_PROFILE_VERSION = '1.1.0';
 
 export type ManufacturingPlacement = {
     key: string;
