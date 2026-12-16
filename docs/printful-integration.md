@@ -92,6 +92,15 @@ wrap would place artwork incorrectly across panels. The 3D preview can then
 consume those same panel textures while retaining its current private-design
 and editor behavior.
 
+Stage one now provides profiles in `lib/printful-profiles.ts` and a local
+inspection renderer in `app/objects/manufacturing.ts`. Standard product `733`
+renders exact front and back PNG dimensions. All-over product `1414` emits
+front, back, left-sleeve, and right-sleeve files at the verified Printful
+dimensions. The inspection dialog intentionally labels every output as
+non-certified: the sleeve source-to-cut-and-sew mapping and a separate bleed
+specification are not verified, so no production-ready claim or order flow is
+enabled.
+
 Shipping quotations use Printful's documented `/shipping/rates` POST endpoint,
 but the integration never creates orders or sends payment-related requests.
 They are live, order-specific estimates and should be refreshed immediately

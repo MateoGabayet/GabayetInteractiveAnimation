@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { certificationBlockers, getManufacturingProfile, PRINTFUL_PROFILE_VERSION } from '../lib/printful-profiles.ts';
+
+test('versioned premium T-shirt profile preserves verified Printful front and back specifications', () => {
+    const profile = getManufacturingProfile(733, 18773);
+    assert.equal(profile.version, PRINTFUL_PROFILE_VERSION);
+    assert.deepEqual(profile.placements.map(placement => [placement.key, placement.width, placement.height, placement.printfileId]), [
+        ['front', 1800, 2400, 1], ['back', 1800, 2400, 1],
+    ]);
+    assert.ok(certificationBlockers(profile).length > 0);
+});
+
+test('versioned all-over profile exposes all panels and blocks certification for unverified sleeves', () => {
+    const profile = getManufacturingProfile(1414, 33939);
+    assert.deepEqual(profile.placements.map(placement => placement.key), ['front', 'back', 'sleeve_left', 'sleeve_right']);
+    assert.deepEqual(profile.placements.map(placement => placement.printfileId), [1340, 1340, 1341, 1341]);
+    assert.ok(certificationBlockers(profile).some(message => message.includes('sleeve')));
+});
+
+test('unknown variants never receive a production profile', () => {
+    assert.equal(getManufacturingProfile(733, 18774), null);
+    assert.deepEqual(certificationBlockers(null), ['No exact Printful variant profile is available.']);
+});

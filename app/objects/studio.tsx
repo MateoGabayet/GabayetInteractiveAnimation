@@ -11,6 +11,7 @@ import type { Area, Coverage, Draft, Layer, LocalDesign, Side } from './design';
 import { drawLayers, exportArtwork, layerBox } from './render';
 import styles from './studio.module.css';
 import SavedDesignThumbnail from './saved-design-thumbnail';
+import ManufacturingPreview from './manufacturing-preview';
 
 const PAGE_SIZE = 8;
 const SAVED_PAGE_SIZE = 8;
@@ -73,6 +74,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
     const [savedPage, setSavedPage] = useState(0);
     const savedPageCount = Math.max(1, Math.ceil(savedDesigns.length / SAVED_PAGE_SIZE));
     const [exporting, setExporting] = useState(false);
+    const [manufacturingOpen, setManufacturingOpen] = useState(false);
     const [preview, setPreview] = useState({ images: new Map<string, HTMLImageElement>(), failed: false });
     const canvas = useRef<HTMLCanvasElement>(null);
     const scratch = useRef<HTMLCanvasElement>(null);
@@ -368,6 +370,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     <button className={styles.primary} onClick={download} disabled={!layers.length || exporting}>
                         {exporting ? 'Exporting…' : 'Export artwork PNG'}
                     </button>
+                    <button onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Manufacturing files · inspection</button>
                 </div>
             </header>
             <p className={styles.saveStatus} role="status">{status || (preview.failed ? 'Some stencils could not load.' : '')}</p>
@@ -574,6 +577,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     ? 'PNG exports the continuous wrap. Production requires the supplier’s panel templates.'
                     : 'PNG contains transparent artwork for the current placement. Production dimensions require a supplier template.'}</p>
             </footer>
+            {manufacturingOpen && <ManufacturingPreview draft={draft} onClose={() => setManufacturingOpen(false)} />}
         </main>
     );
 }
