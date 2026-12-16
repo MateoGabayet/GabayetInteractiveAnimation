@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EMPTY_DRAFT, MAX_SCALE, PRODUCTS, getArea, getCoverage, getWrapLayers, historyReducer, readDraft, withCoverage } from '../app/objects/design.ts';
+import { EMPTY_DRAFT, MAX_SCALE, PRODUCTS, appendLocalDesign, readLocalDesigns, getArea, getCoverage, getWrapLayers, historyReducer, readDraft, withCoverage } from '../app/objects/design.ts';
 import { RESTING_FABRIC, stepFabric } from '../app/objects/fabric-response.ts';
 import { ghostBody, projectBody } from '../app/objects/ghost-body.ts';
 
@@ -112,4 +112,29 @@ test('legacy all-over drafts migrate both sides into a persistent wrap', () => {
     assert.equal(restored.wraps.pants.length, 2);
     assert.equal(getCoverage(restored, 'pants', 'back'), 'all-over');
     assert.notEqual(restored.wraps.pants[0].id, restored.wraps.pants[1].id);
+});
+
+
+test('local drafts preserve the old single saved design and append editable snapshots', () => {
+    const assets = new Set(['known']);
+    const legacy = JSON.stringify({ ...EMPTY_DRAFT, version: 1, product: 'hoodie' });
+    const entries = readLocalDesigns(null, legacy, assets);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].draft.product, 'hoodie');
+    const layer = { id: 'layer', asset: 'known', color: '#df432c', x: 20, y: 50, size: 100, rotation: 10 };
+    const draft = withCoverage({ ...EMPTY_DRAFT, designs: { 'shirt:front': [layer] } }, 'all-over');
+    const next = appendLocalDesign(entries, draft, 'second', '2026-12-15T00:00:00.000Z', assets);
+    assert.equal(entries.length, 1);
+    assert.equal(next.length, 2);
+    assert.deepEqual(next[1].draft.wraps.shirt, draft.wraps.shirt);
+    const reopened = readLocalDesigns(JSON.stringify({ version: 1, entries: next }), legacy, assets);
+    assert.deepEqual(reopened, next);
+    assert.equal(reopened[0].id, 'legacy');
+});
+
+test('invalid local saved libraries are rejected instead of silently overwritten', () => {
+    const assets = new Set();
+    assert.throws(() => readLocalDesigns('invalid', null, assets));
+    const first = appendLocalDesign([], EMPTY_DRAFT, 'same', '2026-12-15T00:00:00.000Z', assets);
+    assert.throws(() => appendLocalDesign(first, EMPTY_DRAFT, 'same', '2026-12-15T00:00:00.000Z', assets));
 });

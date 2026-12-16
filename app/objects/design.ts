@@ -210,3 +210,33 @@ export function historyReducer(history: History, action: HistoryAction): History
         present, future: [], group: action.group, time: action.time,
     };
 }
+
+
+// Local snapshots are private to this browser. Public archive IDs will be
+// allocated by a shared server-side store, not by this local numbering.
+export const LOCAL_DESIGNS_KEY = 'gabayet-objects-local-designs-v1';
+export const MAX_LOCAL_DESIGNS = 100;
+export type LocalDesign = { id: string; savedAt: string | null; draft: Draft };
+
+export function readLocalDesigns(raw: string | null, legacy: string | null, assets: Set<string>): LocalDesign[] {
+    if (raw === null) {
+        return legacy === null ? [] : [{ id: 'legacy', savedAt: null, draft: readDraft(legacy, assets) }];
+    }
+    const saved = JSON.parse(raw);
+    if (saved?.version !== 1 || !Array.isArray(saved.entries) || saved.entries.length > MAX_LOCAL_DESIGNS) {
+        throw Error('Invalid saved designs');
+    }
+    const ids = new Set<string>();
+    return saved.entries.map((entry: LocalDesign) => {
+        if (!entry || typeof entry.id !== 'string' || !entry.id || ids.has(entry.id)
+            || (entry.savedAt !== null && (typeof entry.savedAt !== 'string' || !Number.isFinite(Date.parse(entry.savedAt))))
+            || !entry.draft || typeof entry.draft !== 'object') throw Error('Invalid saved design');
+        ids.add(entry.id);
+        return { id: entry.id, savedAt: entry.savedAt, draft: readDraft(JSON.stringify({ ...entry.draft, version: 1 }), assets) };
+    });
+}
+
+export function appendLocalDesign(entries: LocalDesign[], draft: Draft, id: string, savedAt: string, assets: Set<string>): LocalDesign[] {
+    if (entries.length >= MAX_LOCAL_DESIGNS) throw Error('Local design library is full');
+    return readLocalDesigns(JSON.stringify({ version: 1, entries: [...entries, { id, savedAt, draft }] }), null, assets);
+}

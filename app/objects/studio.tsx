@@ -5,8 +5,9 @@ import type { PointerEvent } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { ASSET_IDS, colorStencil, loadStencil, STENCILS } from '../../lib/assets';
-import { COLORS, COVERAGE_LABELS, DRAFT_KEY, EMPTY_DRAFT, INKS, MAX_LAYERS, MAX_WRAP_LAYERS, MAX_SCALE, MIN_AREA_SIZE, PRODUCTS, PRINT_METHODS, PRODUCT_METHODS, fitArea, getArea, getCoverage, getWrapLayers, historyReducer, readDraft, withCoverage } from './design';
-import type { Area, Coverage, Draft, Layer, PrintMethod, Product, Side } from './design';
+import { COLORS, COVERAGE_LABELS, DRAFT_KEY, EMPTY_DRAFT, INKS, MAX_LAYERS, MAX_WRAP_LAYERS, MAX_SCALE, MIN_AREA_SIZE, PRODUCTS, PRINT_METHODS, PRODUCT_METHODS, fitArea, getArea, getCoverage, getWrapLayers, historyReducer, withCoverage } from './design';
+import { LOCAL_DESIGNS_KEY, MAX_LOCAL_DESIGNS, appendLocalDesign, readLocalDesigns } from './design';
+import type { Area, Coverage, Draft, Layer, LocalDesign, PrintMethod, Product, Side } from './design';
 import { drawLayers, exportArtwork, layerBox } from './render';
 import styles from './studio.module.css';
 
@@ -59,6 +60,7 @@ export default function ObjectsStudio() {
     const [query, setQuery] = useState('');
     const [page, setPage] = useState(0);
     const [status, setStatus] = useState('');
+    const [savedDesigns, setSavedDesigns] = useState<LocalDesign[]>([]);
     const [exporting, setExporting] = useState(false);
     const [preview, setPreview] = useState({ images: new Map<string, HTMLImageElement>(), failed: false });
     const canvas = useRef<HTMLCanvasElement>(null);
@@ -88,10 +90,12 @@ export default function ObjectsStudio() {
         }
         setArchive(shuffled);
         try {
-            const saved = localStorage.getItem(DRAFT_KEY);
-            if (saved) {
-                dispatch({ type: 'restore', draft: readDraft(saved, ASSET_IDS) });
-                setStatus('Saved design restored.');
+            const entries = readLocalDesigns(localStorage.getItem(LOCAL_DESIGNS_KEY), localStorage.getItem(DRAFT_KEY), ASSET_IDS);
+            setSavedDesigns(entries);
+            const latest = entries.at(-1);
+            if (latest) {
+                dispatch({ type: 'restore', draft: latest.draft });
+                setStatus('Latest local design restored.');
             }
         } catch {
             setStatus('The saved design could not be restored.');
@@ -260,11 +264,25 @@ export default function ObjectsStudio() {
 
     function save() {
         try {
-            localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, version: 1 }));
-            setStatus('Design saved on this browser.');
+            const entries = readLocalDesigns(localStorage.getItem(LOCAL_DESIGNS_KEY), localStorage.getItem(DRAFT_KEY), ASSET_IDS);
+            if (entries.length >= MAX_LOCAL_DESIGNS) {
+                setStatus('My designs is full. Your current design remains open.');
+                return;
+            }
+            const next = appendLocalDesign(entries, draft, crypto.randomUUID(), new Date().toISOString(), ASSET_IDS);
+            localStorage.setItem(LOCAL_DESIGNS_KEY, JSON.stringify({ version: 1, entries: next }));
+            setSavedDesigns(next);
+            setStatus(`Local draft ${String(next.length).padStart(3, '0')} saved. Find it in My designs below.`);
         } catch {
-            setStatus('Browser storage is unavailable. The design is still open.');
+            setStatus('Design could not be saved. Your current design remains open; existing saved designs have not been replaced.');
         }
+    }
+
+    function openLocalDesign(entry: LocalDesign, index: number) {
+        if (!window.confirm('Open this saved design? Unsaved changes in the editor will be replaced.')) return;
+        dispatch({ type: 'restore', draft: entry.draft });
+        setSelected(undefined);
+        setStatus(`Local draft ${String(index + 1).padStart(3, '0')} opened. Saving will create a new draft.`);
     }
 
     async function download() {
@@ -302,10 +320,27 @@ export default function ObjectsStudio() {
                     </button>
                 </div>
             </header>
+            <p className={styles.saveStatus} role="status">{status || (preview.failed ? 'Some stencils could not load.' : '')}</p>
             <div className={styles.title}>
                 <h1>GABAYET <em>Objects</em></h1>
                 <p>Compose with Mateo Gabayet’s original stencil archive.</p>
             </div>
+            <details className={styles.savedDesigns}>
+                <summary>My designs · {savedDesigns.length}</summary>
+                <p>Private drafts saved in this browser only. Nothing is published to the Collective Archive.</p>
+                {savedDesigns.length === 0 ? <p>Save a design to keep an editable copy here.</p> : (
+                    <ol reversed>
+                        {savedDesigns.map((entry, index) => ({ entry, index })).reverse().map(({ entry, index }) => (
+                            <li key={entry.id}>
+                                <span><strong>Local draft {String(index + 1).padStart(3, '0')}</strong> · {PRODUCTS[entry.draft.product].label}
+                                    {entry.savedAt && <small>{new Date(entry.savedAt).toLocaleString()}</small>}
+                                </span>
+                                <button type="button" onClick={() => openLocalDesign(entry, index)}>Open design</button>
+                            </li>
+                        ))}
+                    </ol>
+                )}
+            </details>
             <div className={styles.workspace}>
                 <section className={styles.archive} aria-labelledby="archive-heading">
                     <h2 id="archive-heading">Shape archive</h2>
@@ -493,7 +528,6 @@ export default function ObjectsStudio() {
                 <p>{coverage === 'all-over'
                     ? 'PNG exports the continuous wrap. Production requires the supplier’s panel templates.'
                     : 'PNG contains transparent artwork for the current placement. Production dimensions require a supplier template.'}</p>
-                <p role="status">{status || (preview.failed ? 'Some stencils could not load.' : '')}</p>
             </footer>
         </main>
     );
