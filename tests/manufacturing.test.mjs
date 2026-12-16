@@ -16,7 +16,10 @@ test('versioned all-over profile exposes all panels and blocks certification for
     assert.deepEqual(profile.placements.map(placement => placement.key), ['front', 'back', 'sleeve_left', 'sleeve_right']);
     assert.deepEqual(profile.placements.map(placement => placement.printfileId), [1340, 1340, 1341, 1341]);
     assert.deepEqual(profile.placements.map(placement => [placement.compositionViewport.x, placement.compositionViewport.width, placement.compositionViewport.flipX ?? false]), [
-        [0, 100, false], [100, 100, false], [0, 200, false], [0, 200, true],
+        [0, 100, false], [100, 100, false], [0, 200, false], [0, 200, false],
+    ]);
+    assert.deepEqual(profile.placements.slice(2).map(placement => placement.compositionSegments.map(segment => [segment.x, segment.width])), [
+        [[0, 50], [150, 50]], [[50, 50], [100, 50]],
     ]);
     assert.equal(profile.placements[2].templateId, 1011156);
     assert.equal(profile.placements[3].templateId, 1011157);

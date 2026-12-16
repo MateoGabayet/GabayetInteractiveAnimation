@@ -102,17 +102,26 @@ and editor behavior.
 
 The manufacturing renderer now uses one high-resolution logical composition
 space for every 1414 panel. Front and back are adjacent viewports into the
-same 2:1 wrap, and sleeves use the inspected normal/mirrored candidate
-orientations. It renders every layer against each viewport instead of assigning
-layers by centre position, so rotated artwork crossing a panel edge is clipped
-by the output canvas while retaining its source proportions and colour. The
-inspection dialog includes exact print-area guides and a side-by-side 3D
+same 2:1 wrap. Each sleeve is independently composed from the two side-seam
+segments in that shared wrap, in the physical reading order shown by the live
+left and right Printful templates. It renders every layer against each segment
+instead of assigning layers by centre position, so rotated artwork crossing a
+panel or seam boundary is clipped by the output canvas while retaining its
+source proportions and colour. The 3D preview uses the same normalized wrap
+coordinate source for the torso surfaces, and all manufacturing panels share
+the shirt background colour.
+
+The local inspector can export a four-file calibration set with numbered
+markers, a grid, and alternating contrasting segment colours. This is intended
+for visual evaluation in Printful Design Maker; it is not artwork for an order.
+The inspector also includes exact template references and an optional 3D
 garment comparison. These guides are inspection aids, not additional Printful
 specifications.
 
 The dialog intentionally labels every output as non-certified: the editor-to-
-cut-and-sew mapping, sleeve seam continuity, and a separate bleed specification
-remain unverified, so no production-ready claim or order flow is enabled.
+cut-and-sew mapping, the exact width and UV scale of each sleeve segment, sleeve
+seam continuity, and a separate bleed specification remain unverified, so no
+production-ready claim or order flow is enabled.
 
 Shipping quotations use Printful's documented `/shipping/rates` POST endpoint,
 but the integration never creates orders or sends payment-related requests.

@@ -10,6 +10,7 @@ import type { BufferGeometry } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadStencil } from '../../lib/assets';
+import { canonical1414X, normalized1414X } from '../../lib/printful-1414-mapping';
 import { COLORS, getArea, getCoverage, getWrapLayers, PRODUCTS } from './design';
 import type { Draft, Layer, Side } from './design';
 import { drawLayers, layerBox } from './render';
@@ -23,6 +24,7 @@ import styles from './studio.module.css';
 
 const SIDES = ['front', 'back'] as const;
 const clampPosition = (value: number) => Math.round(Math.max(0, Math.min(100, value)));
+const shared1414Wrap = (draft: Draft) => getWrapLayers(draft, 'shirt').map(layer => ({ ...layer, x: normalized1414X(canonical1414X(layer.x)) }));
 type Props = {
     draft: Draft; selected?: string;
     onSelect: (id: string | undefined) => void;
@@ -377,7 +379,7 @@ export default function GarmentPreview(props: Props) {
             surface.texture.wrapS = wrapped ? RepeatWrapping : ClampToEdgeWrapping;
             const geometry = surface.mesh.geometry;
             geometry.setAttribute('uv', geometry.getAttribute(wrapped ? 'wrapUv' : 'flatUv'));
-            const layers = wrapped ? getWrapLayers(draft, draft.product)
+            const layers = wrapped ? (draft.product === 'shirt' ? shared1414Wrap(draft) : getWrapLayers(draft, draft.product))
                 : draft.designs[`${draft.product}:${surface.side}`] ?? [];
             const ids = [...new Set(layers.map(layer => layer.asset))];
             const results = await Promise.allSettled(ids.map(loadStencil));

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { createManufacturingFiles, type ManufacturingFile, type ManufacturingOutput } from './manufacturing';
+import { createCalibrationFiles, createManufacturingFiles, type ManufacturingFile, type ManufacturingOutput } from './manufacturing';
 import type { Draft } from './design';
 import styles from './studio.module.css';
 
@@ -16,8 +16,10 @@ export default function ManufacturingPreview({ draft, onClose }: { draft: Draft;
     const [output, setOutput] = useState<ManufacturingOutput>();
     const [error, setError] = useState('');
     const [urls, setUrls] = useState<string[]>([]);
+    const [calibrationUrls, setCalibrationUrls] = useState<string[]>([]);
     const [seamMode, setSeamMode] = useState(false);
     const [compare3D, setCompare3D] = useState(false);
+    const [calibrationBusy, setCalibrationBusy] = useState(false);
 
     useEffect(() => {
         let current = true;
@@ -29,7 +31,17 @@ export default function ManufacturingPreview({ draft, onClose }: { draft: Draft;
         return () => { current = false; };
     }, [draft]);
 
-    useEffect(() => () => urls.forEach(url => URL.revokeObjectURL(url)), [urls]);
+    useEffect(() => () => [...urls, ...calibrationUrls].forEach(url => URL.revokeObjectURL(url)), [urls, calibrationUrls]);
+
+    async function exportCalibration() {
+        setCalibrationBusy(true);
+        const files = await createCalibrationFiles(draft);
+        setCalibrationUrls(previous => {
+            previous.forEach(url => URL.revokeObjectURL(url));
+            return files.map(file => URL.createObjectURL(file.blob));
+        });
+        setCalibrationBusy(false);
+    }
 
     return (
         <div className={styles.modalBackdrop} role="presentation" onClick={onClose}>
@@ -44,8 +56,13 @@ export default function ManufacturingPreview({ draft, onClose }: { draft: Draft;
                     <p className={styles.note}>{output.profile ? `${output.profile.productName} · variant ${output.profile.variantId} · profile ${output.profile.version}` : 'No verified Printful profile for this editor product.'}</p>
                     <div className={styles.inspectionToolbar}>
                         <button type="button" aria-pressed={seamMode} onClick={() => setSeamMode(value => !value)}>{seamMode ? 'Hide seam alignment' : 'Inspect seam alignment'}</button>
+                        {output.profile?.productId === 1414 && <button type="button" onClick={exportCalibration} disabled={calibrationBusy}>{calibrationBusy ? 'Preparing calibration…' : 'Export calibration set'}</button>}
                         <span>{seamMode ? 'Printful template references shown' : 'Panel files shown without guides'}</span>
                     </div>
+                    {calibrationUrls.length > 0 && <div className={styles.calibrationLinks}>
+                        <strong>Calibration files</strong>
+                        {output.files.map((file, index) => <a key={file.placement.key} href={calibrationUrls[index]} download={`gabayet-printful-1414-calibration-${file.placement.key}.png`}>{file.placement.key}</a>)}
+                    </div>}
                     {seamMode && <p className={styles.note}>Compare each exported panel with the supplier reference below. The reference shows the safe area; this is not a seam-mapping certification.</p>}
                     <div className={styles.manufacturingGrid}>
                         {output.files.map((file, index) => <article key={file.placement.key} className={styles.manufacturingFile}>
