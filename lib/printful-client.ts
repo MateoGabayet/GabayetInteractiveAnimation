@@ -1,0 +1,58 @@
+const PRINTFUL_API_ORIGIN = 'https://api.printful.com';
+
+export type PrintfulFetch = typeof fetch;
+export type PrintfulClientOptions = { fetchImpl?: PrintfulFetch; token?: string };
+
+export class PrintfulApiError extends Error {
+    readonly status: number;
+    readonly code: number | null;
+    constructor(message: string, status: number, code: number | null) { super(message); this.name = 'PrintfulApiError'; this.status = status; this.code = code; }
+}
+
+function configuredToken(token?: string) {
+    const value = token ?? process.env.PRINTFUL_API_TOKEN;
+    if (!value) throw new Error('Printful integration is not configured.');
+    return value;
+}
+
+export function createPrintfulClient(options: PrintfulClientOptions = {}) {
+    const fetchImpl = options.fetchImpl ?? fetch;
+    const token = configuredToken(options.token);
+    async function get<T>(path: string): Promise<T> {
+        const response = await fetchImpl(`${PRINTFUL_API_ORIGIN}${path}`, { method: 'GET', headers: { Accept: 'application/json', Authorization: `Bearer ${token}` }, cache: 'no-store' });
+        const payload = await response.json() as { code?: number; result?: T; error?: string };
+        if (!response.ok || payload.result === undefined) throw new PrintfulApiError(payload.error ?? 'Printful request failed.', response.status, payload.code ?? null);
+        return payload.result;
+    }
+    async function post<T>(path: string, body: unknown): Promise<T> {
+        const response = await fetchImpl(`${PRINTFUL_API_ORIGIN}${path}`, {
+            method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify(body), cache: 'no-store',
+        });
+        const payload = await response.json() as { code?: number; result?: T; error?: string };
+        if (!response.ok || payload.result === undefined) throw new PrintfulApiError(payload.error ?? 'Printful request failed.', response.status, payload.code ?? null);
+        return payload.result;
+    }
+
+    return {
+        get,
+        getStores: () => get<PrintfulStore[]>('/stores'),
+        getCatalogProducts: (search?: string) => get<PrintfulCatalogProduct[]>(search ? `/products?search=${encodeURIComponent(search)}` : '/products'),
+        getCatalogProduct: (productId: number) => get<PrintfulCatalogProduct>(`/products/${productId}`),
+        getPrintfiles: (productId: number, technique?: string) => get<PrintfulPrintfileInfo>(`/mockup-generator/printfiles/${productId}${technique ? `?technique=${encodeURIComponent(technique)}` : ''}`),
+        getTemplates: (productId: number, technique?: string) => get<PrintfulTemplateInfo>(`/mockup-generator/templates/${productId}${technique ? `?technique=${encodeURIComponent(technique)}` : ''}`),
+        getVariantPrices: (variantId: number, currency?: string) => get<PrintfulVariantPrice>(`/v2/catalog-variants/${variantId}/prices${currency ? `?currency=${encodeURIComponent(currency)}` : ''}`),
+        calculateShippingRates: (request: PrintfulShippingRequest) => post<PrintfulShippingRate[]>('/shipping/rates', request),
+        getCountries: () => get<PrintfulCountry[]>('/countries'),
+    };
+}
+
+export type PrintfulStore = { id: number; type: string; name: string };
+export type PrintfulCatalogVariant = { id: number; name: string; size: string; color: string; color_code?: string; price: string; availability_status?: Array<{ region: string; status: string }>; availability_regions?: Record<string, string> };
+export type PrintfulCatalogProduct = { id: number; type: string; title: string; brand?: string | null; model?: string | null; variants?: PrintfulCatalogVariant[] };
+export type PrintfulPrintfileInfo = { product_id: number; available_placements: Record<string, string>; printfiles: Array<{ printfile_id: number; width: number; height: number; dpi: number; fill_mode: string; can_rotate: boolean }>; variant_printfiles: Array<{ variant_id: number; placements: Record<string, number> }>; option_groups?: string[]; options?: string[] };
+export type PrintfulTemplateInfo = { version: number; min_dpi: number; variant_mapping: Array<{ variant_id: number; templates: Array<{ placement: string; template_id: number }> }>; templates: Array<{ template_id: number; image_url: string; template_width: number; template_height: number; print_area_width: number; print_area_height: number; print_area_top: number; print_area_left: number; is_template_on_front: boolean; orientation: string }>; conflicting_placements?: Array<{ placement: string; conflicts: string[] }> };
+export type PrintfulCountry = { code: string; name: string };
+export type PrintfulVariantPrice = { currency: string; product: unknown; variant: unknown; discount_tiers?: unknown[] };
+export type PrintfulShippingRequest = { recipient: { country_code: string; state_code?: string; city?: string; postal_code?: string }; items: Array<{ variant_id: number; quantity: number }> };
+export type PrintfulShippingRate = { id: string; name: string; rate: string; currency: string; minDeliveryDays?: number; maxDeliveryDays?: number; minDeliveryDate?: string; maxDeliveryDate?: string };

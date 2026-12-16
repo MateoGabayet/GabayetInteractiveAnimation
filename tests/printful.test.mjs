@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPrintfulClient, PrintfulApiError } from '../lib/printful-client.ts';
+
+function fakeFetch(response, requests) {
+    return async (url, init) => {
+        requests.push({ url, init });
+        return new Response(JSON.stringify(response), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+}
+
+test('Printful client keeps credentials server-side and uses GET-only catalog requests', async () => {
+    const requests = [];
+    const client = createPrintfulClient({ token: 'test-token', fetchImpl: fakeFetch({ code: 200, result: [{ id: 1, name: 'Gabayet Objects' }] }, requests) });
+    const stores = await client.getStores();
+    await client.getCatalogProduct(733);
+    await client.getPrintfiles(1414, 'direct-to-fabric');
+    await client.getTemplates(1414);
+    assert.equal(stores[0].name, 'Gabayet Objects');
+    assert.deepEqual(requests.map(request => new URL(request.url).pathname), ['/stores', '/products/733', '/mockup-generator/printfiles/1414', '/mockup-generator/templates/1414']);
+    assert.ok(requests.every(request => request.init.method === 'GET'));
+    assert.equal(requests[0].init.headers.Authorization, 'Bearer test-token');
+});
+
+test('shipping quotation is the only supported write-shaped request', async () => {
+    const requests = [];
+    const client = createPrintfulClient({ token: 'test-token', fetchImpl: fakeFetch({ code: 200, result: [{ id: 'STANDARD', rate: '100.00', currency: 'MXN' }] }, requests) });
+    const rates = await client.calculateShippingRates({ recipient: { country_code: 'MX', city: 'Mexico City' }, items: [{ variant_id: 18773, quantity: 1 }] });
+    assert.equal(rates[0].currency, 'MXN');
+    assert.equal(requests[0].init.method, 'POST');
+    assert.match(requests[0].url, /\/shipping\/rates$/);
+    assert.equal(JSON.parse(requests[0].init.body).items[0].quantity, 1);
+});
+
+test('Printful client fails closed when unconfigured and sanitizes API errors', async () => {
+    assert.throws(() => createPrintfulClient({ token: '' }), /not configured/);
+    const client = createPrintfulClient({ token: 'test-token', fetchImpl: async () => new Response(JSON.stringify({ code: 401, error: 'Unauthorized' }), { status: 401 }) });
+    await assert.rejects(client.getStores(), error => error instanceof PrintfulApiError && error.status === 401 && !error.message.includes('test-token'));
+});
