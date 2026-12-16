@@ -63,14 +63,22 @@ the sleeve printfile is 600 × 525 px at 150 DPI. The template API reports a
 - 560 × 560 template with a 288 × 288 print area at left 137, top 187.
 
 Product `1414` exposes front, back, left-sleeve, and right-sleeve direct-to-
-fabric placements. Its front printfile is 4200 × 5400 px at 150 DPI and its
-back printfile is 3000 × 1800 px at 150 DPI; both use `cover`. Its template
-panels are 3000 × 3000 with either a 2332 × 3000 print area at left 334, top 0,
-or a 2971 × 1788 print area at left 16, top 605. The template minimum is
-75 DPI. Printful does not expose a separate `bleed` property in these
-responses; the template canvas and print-area offsets are the authoritative
-panel bounds, so artwork must extend safely through seams rather than treating
-the current editor wrap as a finished bleed specification.
+fabric placements. Front and back use printfile `1340` at 4200 × 5400 px and
+the sleeves use printfile `1341` at 3000 × 1800 px, all at 150 DPI with `cover`.
+Its template panels are 3000 × 3000 with either a 2332 × 3000 print area at
+left 334, top 0, or a 2971 × 1788 print area at left 16, top 605. The template
+minimum is 75 DPI. Printful does not expose a separate `bleed` property in
+these responses; the template canvas and print-area offsets are the
+authoritative panel bounds, so artwork must extend safely through seams without
+treating the current editor wrap as a finished bleed specification.
+
+The live 1414 template images were inspected rather than inferred from the
+product name. Template `1011156` labels the sleeve “Front left” on the left
+and “Back left” on the right. Template `1011157` labels it “Back right” on the
+left and “Front right” on the right. The renderer therefore uses normal and
+mirrored candidate orientations for the two sleeves. This identifies their
+visual reading direction, but does not verify how the editor UV surface maps to
+factory cut lines; sleeve outputs remain non-certified.
 
 ## Objects export comparison
 
@@ -92,14 +100,19 @@ wrap would place artwork incorrectly across panels. The 3D preview can then
 consume those same panel textures while retaining its current private-design
 and editor behavior.
 
-Stage one now provides profiles in `lib/printful-profiles.ts` and a local
-inspection renderer in `app/objects/manufacturing.ts`. Standard product `733`
-renders exact front and back PNG dimensions. All-over product `1414` emits
-front, back, left-sleeve, and right-sleeve files at the verified Printful
-dimensions. The inspection dialog intentionally labels every output as
-non-certified: the sleeve source-to-cut-and-sew mapping and a separate bleed
-specification are not verified, so no production-ready claim or order flow is
-enabled.
+The manufacturing renderer now uses one high-resolution logical composition
+space for every 1414 panel. Front and back are adjacent viewports into the
+same 2:1 wrap, and sleeves use the inspected normal/mirrored candidate
+orientations. It renders every layer against each viewport instead of assigning
+layers by centre position, so rotated artwork crossing a panel edge is clipped
+by the output canvas while retaining its source proportions and colour. The
+inspection dialog includes exact print-area guides and a side-by-side 3D
+garment comparison. These guides are inspection aids, not additional Printful
+specifications.
+
+The dialog intentionally labels every output as non-certified: the editor-to-
+cut-and-sew mapping, sleeve seam continuity, and a separate bleed specification
+remain unverified, so no production-ready claim or order flow is enabled.
 
 Shipping quotations use Printful's documented `/shipping/rates` POST endpoint,
 but the integration never creates orders or sends payment-related requests.

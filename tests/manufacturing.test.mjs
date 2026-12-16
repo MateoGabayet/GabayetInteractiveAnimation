@@ -15,6 +15,11 @@ test('versioned all-over profile exposes all panels and blocks certification for
     const profile = getManufacturingProfile(1414, 33939);
     assert.deepEqual(profile.placements.map(placement => placement.key), ['front', 'back', 'sleeve_left', 'sleeve_right']);
     assert.deepEqual(profile.placements.map(placement => placement.printfileId), [1340, 1340, 1341, 1341]);
+    assert.deepEqual(profile.placements.map(placement => [placement.compositionViewport.x, placement.compositionViewport.width, placement.compositionViewport.flipX ?? false]), [
+        [0, 100, false], [100, 100, false], [0, 200, false], [0, 200, true],
+    ]);
+    assert.equal(profile.placements[2].templateId, 1011156);
+    assert.equal(profile.placements[3].templateId, 1011157);
     assert.ok(certificationBlockers(profile).some(message => message.includes('sleeve')));
 });
 

@@ -300,15 +300,27 @@
 .manufacturingModal { position: relative; width: min(900px, 100%); background: #f9f6ee; padding: 28px; max-height: 90dvh; overflow: auto; }
 .manufacturingModal h2 { font: 400 34px Georgia, serif; letter-spacing: -.04em; margin: 10px 0 18px; }
 .manufacturingWarning { border: 1px solid #b87b25; background: #fff3d8; padding: 12px; line-height: 1.5; }
+.inspectionToolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; font-size: 12px; color: #68655d; }
+.comparisonGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, .8fr); gap: 16px; margin-top: 16px; padding: 12px; border: 1px solid var(--object-line); }
+.comparisonGrid .note { text-align: left; }
+.garmentComparison { min-width: 0; border-left: 1px solid var(--object-line); padding-left: 16px; }
+.garmentComparison > div { min-height: 220px; }
 .manufacturingGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 18px; }
 .manufacturingFile { display: grid; gap: 7px; align-content: start; border: 1px solid var(--object-line); padding: 10px; font-size: 12px; }
-.manufacturingFile img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #efebe2; image-rendering: auto; }
+.manufacturingImage { position: relative; overflow: hidden; background: #efebe2; }
+.manufacturingFile img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; image-rendering: auto; }
+.templateReference { display: grid; gap: 4px; color: #68655d; font-size: 10px; }
+.templateReference img { aspect-ratio: 1; object-fit: contain; background: #fff; }
 .manufacturingFile small { color: #68655d; line-height: 1.35; }
 .downloadManufacturing { border: 1px solid var(--object-line); padding: 8px; text-align: center; text-decoration: none; margin-top: 4px; }
 .downloadManufacturing:hover { border-color: #222; }
 .modalBackdrop { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 20px; background: #1118; }
 .modalClose { position: absolute; right: 10px; top: 10px; border: 0 !important; font-size: 24px; }
 .eyebrow { text-transform: uppercase; letter-spacing: .14em; font-size: 10px; color: #68655d; }
+@media (max-width: 700px) {
+    .comparisonGrid { grid-template-columns: 1fr; }
+    .garmentComparison { border-left: 0; border-top: 1px solid var(--object-line); padding: 14px 0 0; }
+}
     .editorShell .model { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; padding-bottom: 2px; }
     .editorShell .modelViewport { width: min(100%, 820px); flex: 1; min-height: 0; aspect-ratio: auto; }
     .editorShell .model > .actions { flex: none; }
