@@ -5,9 +5,9 @@ import type { CSSProperties, PointerEvent } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { ASSET_IDS, colorStencil, loadStencil, STENCILS } from '../../lib/assets';
-import { COLORS, COVERAGE_LABELS, DRAFT_KEY, EMPTY_DRAFT, INKS, MAX_LAYERS, MAX_WRAP_LAYERS, MAX_SCALE, MIN_AREA_SIZE, PRODUCTS, PRINT_METHODS, PRODUCT_METHODS, fitArea, getArea, getCoverage, getWrapLayers, historyReducer, withCoverage } from './design';
+import { COLORS, DRAFT_KEY, EMPTY_DRAFT, INKS, MAX_LAYERS, MAX_WRAP_LAYERS, MAX_SCALE, MIN_AREA_SIZE, PRODUCTS, fitArea, getArea, getCoverage, getWrapLayers, historyReducer, withCoverage } from './design';
 import { LOCAL_DESIGNS_KEY, MAX_LOCAL_DESIGNS, appendLocalDesign, readLocalDesigns } from './design';
-import type { Area, Coverage, Draft, Layer, LocalDesign, PrintMethod, Product, Side } from './design';
+import type { Area, Coverage, Draft, Layer, LocalDesign, Side } from './design';
 import { drawLayers, exportArtwork, layerBox } from './render';
 import styles from './studio.module.css';
 import SavedDesignThumbnail from './saved-design-thumbnail';
@@ -16,6 +16,11 @@ const PAGE_SIZE = 8;
 const SAVED_PAGE_SIZE = 8;
 const EMPTY_LAYERS: Layer[] = [];
 const COLOR_NAMES = ['Chalk', 'Ink', 'Stone'];
+const PRINT_CHOICES: Record<Coverage, { title: string; description: string }> = {
+    standard: { title: 'Standard print', description: 'Small central print area' },
+    oversized: { title: 'Large print', description: 'Adjustable print area' },
+    'all-over': { title: 'All-over print', description: 'Design across the whole object' },
+};
 const clamp = (value: number) => Math.round(Math.max(0, Math.min(100, value)));
 const randomItem = <Item,>(items: readonly Item[]) => items[Math.floor(Math.random() * items.length)];
 const randomBetween = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
@@ -98,7 +103,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
 
     useEffect(() => {
         let current = true;
-        const asset = randomItem(STENCILS);
+        const asset = STENCILS.find(entry => entry.name === 'Stencil02334');
         if (asset) {
             colorStencil(asset.id, '#000000').then(image => {
                 if (current) setButtonStencil(`url("${image.toDataURL('image/png')}")`);
@@ -305,7 +310,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
             localStorage.setItem(LOCAL_DESIGNS_KEY, JSON.stringify({ version: 1, entries: next }));
             setSavedDesigns(next);
             setSavedPage(0);
-            setSavedOpen(true);
+            setSavedOpen(false);
             setStatus(`Local draft ${String(next.length).padStart(3, '0')} saved. Find it in My designs below.`);
         } catch {
             setStatus('Design could not be saved. Your current design remains open; existing saved designs have not been replaced.');
@@ -317,6 +322,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
         dispatch({ type: 'restore', draft: entry.draft });
         setViewOverride(null);
         setSelected(undefined);
+        setSavedOpen(false);
         setStatus(`Local draft ${String(index + 1).padStart(3, '0')} opened. Saving will create a new draft.`);
     }
 
@@ -342,10 +348,13 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
         <main className={`${styles.shell} ${styles.editorShell}`}
             style={{ '--button-stencil': buttonStencil ?? 'none' } as CSSProperties}>
             <header className={styles.header}>
-                <nav className={styles.archiveNav} aria-label="Objects navigation">
-                    <Link href="/gallery">← SVG gallery</Link>
-                    <Link href="/objects/archive">Collective Archive</Link>
-                </nav>
+                <div className={styles.editorIdentity}>
+                    <h1>GABAYET <em>Objects</em></h1>
+                    <nav className={styles.archiveNav} aria-label="Objects navigation">
+                        <Link href="/gallery">SVG gallery</Link>
+                        <Link href="/objects/archive">Collective Archive</Link>
+                    </nav>
+                </div>
                 <div className={styles.actions}>
                     <button disabled={!history.past.length} title="Undo the last change" onClick={() => {
                         dispatch({ type: 'undo' }); setStatus('Change undone.');
@@ -353,47 +362,15 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     <button disabled={!history.future.length} title="Redo the last undone change" onClick={() => {
                         dispatch({ type: 'redo' }); setStatus('Change restored.');
                     }}>Reverse · Redo</button>
-                    <button onClick={save}>Save design</button>
+                    <button onClick={save}>Save private design</button>
+                    <Link className={styles.publishLink} href="/objects/founder" target="_blank" rel="noopener noreferrer"
+                        title="Save a private design first, then sign in and choose it for public publication">Publish to archive ↗</Link>
                     <button className={styles.primary} onClick={download} disabled={!layers.length || exporting}>
                         {exporting ? 'Exporting…' : 'Export artwork PNG'}
                     </button>
                 </div>
             </header>
             <p className={styles.saveStatus} role="status">{status || (preview.failed ? 'Some stencils could not load.' : '')}</p>
-            <div className={styles.title}>
-                <h1>GABAYET <em>Objects</em></h1>
-                <p>Compose with Mateo Gabayet’s original stencil archive.</p>
-            </div>
-            <details className={styles.savedDesigns} open={savedOpen} onToggle={event => setSavedOpen(event.currentTarget.open)}>
-                <summary>My designs · {savedDesigns.length}</summary>
-                <p>Private drafts saved in this browser only. Nothing is published automatically.</p>
-                <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Founder publishing ↗</Link>
-                {savedOpen && (savedDesigns.length === 0 ? <p>Save a design to keep an editable copy here.</p> : (
-                    <>
-                        <ol reversed start={savedDesigns.length - savedPage * SAVED_PAGE_SIZE}>
-                            {savedDesigns.map((entry, index) => ({ entry, index })).reverse()
-                                .slice(savedPage * SAVED_PAGE_SIZE, (savedPage + 1) * SAVED_PAGE_SIZE).map(({ entry, index }) => (
-                                <li key={entry.id}>
-                                    <button type="button" className={styles.designCard} onClick={() => openLocalDesign(entry, index)}
-                                        aria-label={`Open local draft ${String(index + 1).padStart(3, '0')}, ${PRODUCTS[entry.draft.product].label}`}>
-                                        <SavedDesignThumbnail draft={entry.draft} />
-                                        <span className={styles.designMeta}>
-                                            <strong>{PRODUCTS[entry.draft.product].label} · {String(index + 1).padStart(3, '0')}</strong>
-                                            {entry.savedAt && <small>{new Date(entry.savedAt).toLocaleString()}</small>}
-                                            <span className={styles.designOpen}>Open design ↗</span>
-                                        </span>
-                                    </button>
-                                </li>
-                            ))}
-                        </ol>
-                        {savedPageCount > 1 && <div className={styles.pagination} aria-label="Saved design pages">
-                            <button disabled={savedPage === 0} onClick={() => setSavedPage(page => page - 1)}>Previous designs</button>
-                            <span>{savedPage + 1} / {savedPageCount}</span>
-                            <button disabled={savedPage + 1 >= savedPageCount} onClick={() => setSavedPage(page => page + 1)}>Next designs</button>
-                        </div>}
-                    </>
-                ))}
-            </details>
             <div className={styles.workspace}>
                 <section className={styles.archive} aria-labelledby="archive-heading">
                     <h2 id="archive-heading">Shape archive</h2>
@@ -414,46 +391,24 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     ) : <p>No matching stencils.</p>}
                 </section>
                 <section className={styles.product} aria-label="Product editor">
-                    <fieldset className={styles.choices}>
-                    <legend>Object</legend>
-                    <div className={styles.products} aria-label="Product">
-                        {(Object.keys(PRODUCTS) as Product[]).map(key => (
-                            <button key={key} aria-pressed={key === draft.product} onClick={() => {
-                                setDraft({ ...draft, product: key, side: 'front' });
-                                setSelected(undefined);
-                                setStatus('');
-                            }}>{PRODUCTS[key].label}</button>
-                        ))}
+                    <div className={styles.productIdentity}>
+                        <h2>{product.label}</h2>
+                        {draft.product !== 'shirt' && <button onClick={() => {
+                            setDraft({ ...draft, product: 'shirt', side: 'front' });
+                            setSelected(undefined);
+                            setStatus('');
+                        }}>Return to T-shirt</button>}
                     </div>
-                    </fieldset>
                     <fieldset className={styles.choices}>
-                        <legend>Printing method</legend>
-                        <select aria-label="Printing method"
-                            value={draft.methods?.[draft.product] ?? (coverage === 'all-over' && draft.product !== 'mug' ? 'all-over' : PRODUCT_METHODS[draft.product][0])}
-                            onChange={event => {
-                                const method = event.target.value as PrintMethod;
-                                if (method === 'all-over') setViewOverride(null);
-                                setDraft(previous => ({
-                                    ...withCoverage(previous, method === 'all-over' ? 'all-over'
-                                        : coverage === 'all-over' && previous.product !== 'mug' ? 'standard' : coverage),
-                                    methods: { ...previous.methods, [previous.product]: method },
-                                }));
-                            }}>
-                            {PRODUCT_METHODS[draft.product].map(method => <option key={method} value={method}>{PRINT_METHODS[method]}</option>)}
-                        </select>
-                    </fieldset>
-                    <p className={styles.note}>Print methods are preview options. Availability and prices follow the chosen supplier product.</p>
-                    <fieldset className={styles.choices}>
-                    <legend>Print coverage</legend>
-                    <div className={styles.previewOptions}>
-                        <div className={styles.actions} role="group" aria-label="Coverage">
-                            {(Object.keys(COVERAGE_LABELS) as Coverage[]).map(choice => (
+                        <legend>Where should your design be printed?</legend>
+                        <div className={styles.printChoices} role="group" aria-label="Print coverage">
+                            {(Object.keys(PRINT_CHOICES) as Coverage[]).map(choice => (
                                 <button key={choice} aria-pressed={coverage === choice} onClick={() => chooseCoverage(choice)}>
-                                    {COVERAGE_LABELS[choice]}
+                                    <strong>{PRINT_CHOICES[choice].title}</strong>
+                                    <small>{PRINT_CHOICES[choice].description}</small>
                                 </button>
                             ))}
                         </div>
-                    </div>
                     </fieldset>
                     <div className={styles.viewToolbar}>
                         <div className={styles.actions} role="group" aria-label="Product view">
@@ -463,13 +418,11 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                             </button>
                         </div>
                     </div>
-                    {wrapped && <p className={styles.note}>{show3D
-                        ? 'All-over print · See the design on the object. Choose Flat wrap for precise placement or seam editing.'
-                        : 'Flat wrap · Edit the full print surface here, then select 3D object to see it on the product.'}</p>}
+                    <div className={styles.previewSurface}>
                     {show3D ? <GarmentPreview draft={draft} selected={selected}
                         onSelect={setSelected} onChange={updateLayer}
-                        onSide={side => setDraft(previous => ({ ...previous, side }))} /> : <div className={styles.stage}
-                            style={wrapped ? { aspectRatio: `${width} / ${height}`, marginBlock: '22px' } : undefined}>
+                        onSide={side => setDraft(previous => ({ ...previous, side }))} /> : <div className={`${styles.stage} ${wrapped ? styles.wrapStage : ''}`}
+                            style={wrapped ? { aspectRatio: `${width} / ${height}`, '--wrap-ratio': width / height } as CSSProperties : undefined}>
                         {!wrapped && <svg viewBox="0 0 520 520" role="img" aria-label={`Flat ${product.label} mockup, ${draft.side}`}>
                             <path d={path}
                                 fill={draft.colors[draft.product] ?? COLORS[0]}
@@ -484,6 +437,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                             onPointerDown={startDrag} onPointerMove={moveDrag}
                             onLostPointerCapture={() => { drag.current = null; }} />
                     </div>}
+                    </div>
                     <div className={styles.options}>
                         <div className={styles.actions} aria-label="Product color">
                             {COLORS.map((color, index) => (
@@ -585,6 +539,36 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     </div>}
                 </section>
             </div>
+            <details className={styles.savedDesigns} open={savedOpen} onToggle={event => setSavedOpen(event.currentTarget.open)}>
+                <summary>My designs · {savedDesigns.length}</summary>
+                <p>Private drafts saved in this browser only. Nothing is published automatically.</p>
+                <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish a saved composition ↗</Link>
+                {savedOpen && (savedDesigns.length === 0 ? <p>Save a design to keep an editable copy here.</p> : (
+                    <>
+                        <ol reversed start={savedDesigns.length - savedPage * SAVED_PAGE_SIZE}>
+                            {savedDesigns.map((entry, index) => ({ entry, index })).reverse()
+                                .slice(savedPage * SAVED_PAGE_SIZE, (savedPage + 1) * SAVED_PAGE_SIZE).map(({ entry, index }) => (
+                                <li key={entry.id}>
+                                    <button type="button" className={styles.designCard} onClick={() => openLocalDesign(entry, index)}
+                                        aria-label={`Open local draft ${String(index + 1).padStart(3, '0')}, ${PRODUCTS[entry.draft.product].label}`}>
+                                        <SavedDesignThumbnail draft={entry.draft} />
+                                        <span className={styles.designMeta}>
+                                            <strong>{PRODUCTS[entry.draft.product].label} · {String(index + 1).padStart(3, '0')}</strong>
+                                            {entry.savedAt && <small>{new Date(entry.savedAt).toLocaleString()}</small>}
+                                            <span className={styles.designOpen}>Open design ↗</span>
+                                        </span>
+                                    </button>
+                                </li>
+                            ))}
+                        </ol>
+                        {savedPageCount > 1 && <div className={styles.pagination} aria-label="Saved design pages">
+                            <button disabled={savedPage === 0} onClick={() => setSavedPage(page => page - 1)}>Previous designs</button>
+                            <span>{savedPage + 1} / {savedPageCount}</span>
+                            <button disabled={savedPage + 1 >= savedPageCount} onClick={() => setSavedPage(page => page + 1)}>Next designs</button>
+                        </div>}
+                    </>
+                ))}
+            </details>
             <footer className={styles.footer}>
                 <p>{coverage === 'all-over'
                     ? 'PNG exports the continuous wrap. Production requires the supplier’s panel templates.'

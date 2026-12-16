@@ -57,7 +57,7 @@ export default function Archive() {
             <nav className={styles.archiveNav} aria-label="Objects navigation">
                 <Link href="/objects">← Create an object</Link>
                 <Link href="/gallery">SVG gallery</Link>
-                <Link href="/objects/founder">Founder sign-in</Link>
+                <Link className={styles.publishLink} href="/objects/founder">Publish a composition ↗</Link>
             </nav>
         </header>
         <div className={styles.title}>
@@ -74,7 +74,10 @@ export default function Archive() {
             {state.kind === 'ready' && <>
                 {state.entries.length === 0 ? <div className={styles.archiveEmpty}>
                     <p role="status">{page === 0 ? 'The archive is connected. No published compositions yet.' : 'No more compositions on this page.'}</p>
-                    <Link href="/objects">Create a composition</Link>
+                    <div className={styles.archiveNav} style={{ justifyContent: 'center' }}>
+                        <Link href="/objects">Create a composition</Link>
+                        {page === 0 && <Link className={styles.publishLink} href="/objects/founder">Publish a saved design ↗</Link>}
+                    </div>
                 </div> : <ul className={styles.publicGrid}>
                     {state.entries.map(entry => <li key={entry.id}>
                         <SavedDesignThumbnail draft={entry.draft} />

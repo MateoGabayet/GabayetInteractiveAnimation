@@ -247,3 +247,69 @@
     .editorShell .workspace { display: flex; flex-direction: column; }
     .editorShell .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+
+/* Compact creative workstation; the surrounding public pages keep their layout. */
+.editorIdentity { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.editorIdentity h1 { margin: 0; font-size: 23px; line-height: 1; letter-spacing: -.055em; white-space: nowrap; }
+.editorIdentity h1 em { font: italic 400 1.08em Georgia, serif; }
+.editorIdentity .archiveNav { gap: 12px; font-size: 12px; }
+.editorShell .header { padding: 9px 0; gap: 8px 16px; }
+.shell .publishLink { display: inline-flex; align-items: center; justify-content: center; background: #252421; color: #f9f6ee; border: 1px solid #252421; padding: 8px 11px; text-decoration: none; font-weight: 600; font-size: 12px; }
+.shell .publishLink:hover { text-decoration: underline; }
+.editorShell .saveStatus { padding: 3px 0; font-size: 12px; }
+.editorShell .saveStatus:empty { padding: 0; }
+.productIdentity { display: flex; gap: 8px; justify-content: center; align-items: center; }
+.editorShell .productIdentity h2 { margin: 0; font: 600 15px Arial, sans-serif; }
+.printChoices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 5px; }
+.editorShell .printChoices button { padding: 6px 3px; line-height: 1.2; }
+.printChoices strong, .printChoices small { display: block; }
+.printChoices small { font-size: 10px; font-weight: 400; margin-top: 3px; }
+.editorShell .viewToolbar { margin-top: 4px; padding-top: 5px; }
+.previewSurface { min-width: 0; }
+.editorShell .wrapStage { margin-block: 8px; }
+.editorShell .savedDesigns { padding: 8px 12px; margin: 5px 0 0; }
+.editorShell .footer { font-size: 10px; line-height: 1.25; }
+.editorShell .footer p { margin: 4px 0; }
+/* Crop deeply into the exact original stencil, rather than placing a small icon. */
+.editorShell button:not(.swatch):not(.designCard)::before {
+    inset: 0;
+    mask-size: 220% auto;
+    mask-position: 36% 43%;
+}
+@media (min-width: 1051px) and (min-height: 620px) {
+    .editorShell { height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; min-height: 0; gap: 0; overflow: hidden; }
+    .editorShell .workspace { min-height: 0; grid-template-columns: minmax(235px, 1fr) minmax(0, 2.4fr) minmax(260px, 1fr); }
+    .editorShell .workspace h2 { font-size: 20px; margin: 0 0 8px; }
+    .editorShell .productIdentity h2 { font: 600 15px Arial, sans-serif; margin: 0; }
+    .editorShell .archive, .editorShell .inspector { min-height: 0; overflow: auto; padding: 9px; }
+    .editorShell .archive { display: flex; flex-direction: column; }
+    .editorShell .archive > input { margin-bottom: 5px; flex: none; }
+    .editorShell .addRandom { margin-bottom: 5px; flex: none; }
+    .editorShell .tiles { flex: 1; min-height: 0; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 4px; }
+    .editorShell .tiles button { grid-template-rows: minmax(0, 1fr) auto; padding: 4px; min-height: 0; overflow: hidden; font-size: 10px; }
+    .editorShell .tiles canvas { height: 100%; width: 100%; min-height: 0; max-height: none; aspect-ratio: auto; }
+    .editorShell .pagination { margin-top: 6px; flex: none; }
+    .editorShell .product { min-height: 0; display: flex; flex-direction: column; padding: 8px 10px; overflow: auto; }
+    .editorShell .product > :not(.previewSurface) { flex-shrink: 0; }
+    .editorShell .choices { padding: 3px 0; }
+    .editorShell .previewSurface { flex: 1; min-height: 150px; display: grid; place-items: center; container-type: size; }
+    .editorShell .stage { width: min(100%, 100cqh, 820px); margin: 0 auto; }
+    .editorShell .wrapStage { width: min(100%, calc(100cqh * var(--wrap-ratio, 2)), 820px); }
+    .editorShell .model { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; padding-bottom: 2px; }
+    .editorShell .modelViewport { width: min(100%, 820px); flex: 1; min-height: 0; aspect-ratio: auto; }
+    .editorShell .model > .actions { flex: none; }
+    .editorShell .model > .actions button { padding: 4px 8px; font-size: 11px; }
+    .editorShell .model .note { margin-top: 3px; font-size: 10px; line-height: 1.25; }
+    .editorShell .product > .note { margin: 4px 0 0; font-size: 10px; }
+    .editorShell .options { gap: 6px; }
+    .editorShell .options button:not(.swatch) { padding: 4px 8px; }
+    .editorShell .layers { max-height: min(29vh, 230px); }
+    .editorShell .savedDesigns[open] { max-height: min(33vh, 260px); overflow: auto; }
+}
+@media (max-width: 560px) {
+    .editorIdentity { gap: 8px; }
+    .editorShell .header .actions { gap: 4px; }
+    .editorShell .header .actions button, .editorShell .header .publishLink { padding: 7px; font-size: 11px; }
+    .printChoices small { font-size: 9px; }
+}
