@@ -17,6 +17,7 @@ export default function ManufacturingPreview({ draft, onClose }: { draft: Draft;
     const [error, setError] = useState('');
     const [urls, setUrls] = useState<string[]>([]);
     const [seamMode, setSeamMode] = useState(false);
+    const [compare3D, setCompare3D] = useState(false);
 
     useEffect(() => {
         let current = true;
@@ -43,19 +44,9 @@ export default function ManufacturingPreview({ draft, onClose }: { draft: Draft;
                     <p className={styles.note}>{output.profile ? `${output.profile.productName} · variant ${output.profile.variantId} · profile ${output.profile.version}` : 'No verified Printful profile for this editor product.'}</p>
                     <div className={styles.inspectionToolbar}>
                         <button type="button" aria-pressed={seamMode} onClick={() => setSeamMode(value => !value)}>{seamMode ? 'Hide seam alignment' : 'Inspect seam alignment'}</button>
-                        <span>{seamMode ? 'Template print-area guides enabled' : 'Panel files shown without guides'}</span>
+                        <span>{seamMode ? 'Printful template references shown' : 'Panel files shown without guides'}</span>
                     </div>
-                    {seamMode && <div className={styles.comparisonGrid}>
-                        <div>
-                            <p className={styles.eyebrow}>Panel comparison</p>
-                            <p className={styles.note}>The dashed guides use the exact API template dimensions and safe print-area offsets. They do not certify the editor-to-panel mapping.</p>
-                        </div>
-                        {output.profile?.productId === 1414 && <div className={styles.garmentComparison}>
-                            <p className={styles.eyebrow}>3D garment preview</p>
-                            <GarmentPreview draft={draft} onSelect={() => undefined} onChange={() => undefined} onSide={() => undefined} />
-                            <p className={styles.note}>Visual comparison only; the 3D UV surface is not a Printful cut-and-sew template.</p>
-                        </div>}
-                    </div>}
+                    {seamMode && <p className={styles.note}>Compare each exported panel with the supplier reference below. The reference shows the safe area; this is not a seam-mapping certification.</p>}
                     <div className={styles.manufacturingGrid}>
                         {output.files.map((file, index) => <article key={file.placement.key} className={styles.manufacturingFile}>
                             <div className={styles.manufacturingImage}>
@@ -72,6 +63,14 @@ export default function ManufacturingPreview({ draft, onClose }: { draft: Draft;
                             <a className={styles.downloadManufacturing} href={urls[index]} download={fileName(file)}>Download PNG</a>
                         </article>)}
                     </div>
+                    {seamMode && output.profile?.productId === 1414 && <div className={styles.comparisonGrid}>
+                        <button type="button" aria-pressed={compare3D} onClick={() => setCompare3D(value => !value)}>{compare3D ? 'Hide 3D comparison' : 'Show 3D comparison'}</button>
+                        {compare3D && <div className={styles.garmentComparison}>
+                            <p className={styles.eyebrow}>3D garment preview</p>
+                            <GarmentPreview draft={draft} onSelect={() => undefined} onChange={() => undefined} onSide={() => undefined} />
+                            <p className={styles.note}>Visual comparison only; the 3D UV surface is not a Printful cut-and-sew template.</p>
+                        </div>}
+                    </div>}
                 </>}
             </section>
         </div>
