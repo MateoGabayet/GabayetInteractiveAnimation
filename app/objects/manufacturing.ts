@@ -109,51 +109,65 @@ function drawCalibration(canvas: HTMLCanvasElement, placement: ManufacturingPlac
     const offsetY = (canvas.height - virtualHeight * scale) / 2;
     const panelKey = placement.key as 'front' | 'back' | 'sleeve_left' | 'sleeve_right';
     const panelId = calibrationPanelId(panelKey);
-    context.fillStyle = background;
+    // Sizes below are output pixels, not composition units. Labels must remain
+    // smaller than the grid cells and must not hide the seam evidence.
+    const fontSize = Math.round(Math.min(10 * scale * .23, Math.min(canvas.width, canvas.height) * .035));
+    const tint = ['#fff1d0', '#dff4e4', '#dceafa', '#f8dce8'][panelIndex] ?? background;
+    context.fillStyle = tint;
     context.fillRect(0, 0, canvas.width, canvas.height);
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    function label(text: string, x: number, y: number, size = fontSize) {
+        context.font = `600 ${size}px Arial, sans-serif`;
+        const w = context.measureText(text).width + size * .4;
+        context.fillStyle = '#ffffffdf';
+        context.fillRect(x - w / 2, y - size * .62, w, size * 1.24);
+        context.fillStyle = '#171513';
+        context.fillText(text, x, y);
+    }
     segments.forEach((segment, segmentIndex) => {
         const left = offsetX + segmentOffset(segments, segmentIndex) * scale;
         const top = offsetY;
         const width = segment.width * scale;
         const height = segment.height * scale;
-        context.fillStyle = segmentIndex % 2 ? '#1d4ed833' : '#d9362033';
-        context.fillRect(left, top, width, height);
-        context.fillStyle = '#171513';
-        context.font = `${Math.max(20, 80 * scale)}px Arial`;
-        context.fillText(calibrationMarkerId(panelKey, panelIndex, segmentIndex), left + 16 * scale, top + 120 * scale);
-        context.fillStyle = segmentIndex % 2 ? '#164e63' : '#991b1b';
+        context.save();
         context.beginPath();
-        context.arc(left + width / 2, top + height / 2, Math.max(12, 28 * scale), 0, Math.PI * 2);
-        context.fill();
-        context.fillStyle = '#171513';
-        context.font = `${Math.max(15, 52 * scale)}px Arial`;
-        context.fillText(`x${String(Math.round(segmentCoordinate(segment, 0))).padStart(3, '0')}`, left + 8 * scale, top + height - 10 * scale);
-        context.fillText(`x${String(Math.round(segmentCoordinate(segment, segment.width))).padStart(3, '0')}`, left + width - 90 * scale, top + height - 10 * scale);
+        context.rect(left, top, width, height);
+        context.clip();
+        const firstX = Math.ceil(segment.x / 10) * 10;
+        const firstY = Math.ceil(segment.y / 10) * 10;
+        // Use global source coordinates and the same transform as the artwork.
+        for (let gx = firstX; gx <= segment.x + segment.width; gx += 10) {
+            const x = left + (gx - segment.x) * scale;
+            context.strokeStyle = gx % 50 === 0 ? '#1759a0' : '#64748b';
+            context.lineWidth = Math.max(2, scale * (gx % 50 === 0 ? .18 : .055));
+            context.beginPath(); context.moveTo(x, top); context.lineTo(x, top + height); context.stroke();
+        }
+        for (let gy = firstY; gy <= segment.y + segment.height; gy += 10) {
+            const y = top + (gy - segment.y) * scale;
+            context.strokeStyle = gy % 20 === 0 ? '#b32626' : '#64748b';
+            context.lineWidth = Math.max(2, scale * (gy % 20 === 0 ? .18 : .055));
+            context.beginPath(); context.moveTo(left, y); context.lineTo(left + width, y); context.stroke();
+        }
+        for (let gx = firstX; gx < segment.x + segment.width; gx += 10) {
+            for (let gy = firstY; gy < segment.y + segment.height; gy += 10) {
+                const x = left + (gx - segment.x + 5) * scale;
+                const y = top + (gy - segment.y + 5) * scale;
+                if (x < fontSize * 2 || x > canvas.width - fontSize * 2 || y < fontSize || y > canvas.height - fontSize) continue;
+                label(`${gx + 5},${gy + 5}`, x, y);
+            }
+        }
+        const cx = (Math.max(0, left) + Math.min(canvas.width, left + width)) / 2;
+        const cy = (Math.max(0, top) + Math.min(canvas.height, top + height)) / 2;
+        label(calibrationMarkerId(panelKey, panelIndex, segmentIndex), cx, cy, fontSize * 1.3);
+        context.restore();
+        context.strokeStyle = '#172554';
+        context.lineWidth = Math.max(3, scale * .18);
+        context.setLineDash([scale * .65, scale * .35]);
+        context.strokeRect(left, top, width, height);
+        context.setLineDash([]);
     });
-    context.strokeStyle = '#24211dcc';
-    context.lineWidth = Math.max(2, scale * 0.7);
-    for (let x = 0; x <= virtualWidth; x += 10) {
-        const position = offsetX + x * scale;
-        context.beginPath();
-        context.moveTo(position, offsetY);
-        context.lineTo(position, offsetY + virtualHeight * scale);
-        context.stroke();
-    }
-    for (let y = 0; y <= virtualHeight; y += 10) {
-        const position = offsetY + y * scale;
-        context.beginPath();
-        context.moveTo(offsetX, position);
-        context.lineTo(offsetX + virtualWidth * scale, position);
-        context.stroke();
-    }
-    context.fillStyle = '#171513';
-    context.font = `${Math.max(26, 115 * scale)}px Arial`;
-    context.fillText(`${panelId} · ${placement.key.replace('_', ' ')}`, offsetX + 18 * scale, offsetY + 72 * scale);
-    context.strokeStyle = '#facc15';
-    context.lineWidth = Math.max(3, scale * 1.2);
-    context.setLineDash([16, 10]);
-    context.strokeRect(offsetX, offsetY, virtualWidth * scale, virtualHeight * scale);
-    context.setLineDash([]);
+    label(`CAL 003 · ${panelId}`, canvas.width / 2, canvas.height * .13, fontSize * 1.6);
 }
 
 export async function createManufacturingFiles(draft: Draft): Promise<ManufacturingOutput> {
