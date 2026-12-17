@@ -55,7 +55,7 @@ function segmentsFor(placement: ManufacturingPlacement): PanelSegment[] {
     return placement.compositionSegments ? [...placement.compositionSegments] : [placement.compositionViewport];
 }
 
-function drawComposition(canvas: HTMLCanvasElement, layers: Layer[], images: Map<string, HTMLImageElement>, placement: ManufacturingPlacement, productId: number, background: string) {
+export function renderManufacturingPanel(canvas: HTMLCanvasElement, layers: Layer[], images: Map<string, HTMLImageElement>, placement: ManufacturingPlacement, productId: number, background: string) {
     const context = canvas.getContext('2d')!;
     const scratch = document.createElement('canvas');
     scratch.width = canvas.width;
@@ -97,6 +97,62 @@ function drawComposition(canvas: HTMLCanvasElement, layers: Layer[], images: Map
         }
         context.restore();
     });
+}
+
+function panelCanvas(placement: ManufacturingPlacement) {
+    const canvas = document.createElement('canvas');
+    canvas.width = placement.width;
+    canvas.height = placement.height;
+    return canvas;
+}
+
+export async function createManufacturingPanelCanvases(draft: Draft) {
+    const productId = getCoverageProductId(draft);
+    const profile = getManufacturingProfile(productId, productId === 733 ? 18773 : 33939);
+    if (!profile) return { profile, panels: new Map<string, HTMLCanvasElement>() };
+    const assets = [...new Set(profile.placements.flatMap(placement => sourceLayers(draft, productId, placement.key).map(layer => layer.asset)))];
+    const images = new Map(await Promise.all(assets.map(async asset => [asset, await loadStencil(asset)] as const)));
+    const panels = new Map<string, HTMLCanvasElement>();
+    profile.placements.forEach(placement => {
+        const canvas = panelCanvas(placement);
+        renderManufacturingPanel(canvas, sourceLayers(draft, productId, placement.key), images, placement, productId, draft.colors.shirt ?? COLORS[0]);
+        panels.set(placement.key, canvas);
+    });
+    return { profile, panels };
+}
+
+function drawCover(context: CanvasRenderingContext2D, image: HTMLCanvasElement, left: number, top: number, width: number, height: number) {
+    const scale = coverScale(width, height, image.width, image.height);
+    const sourceWidth = width / scale;
+    const sourceHeight = height / scale;
+    context.drawImage(image, (image.width - sourceWidth) / 2, (image.height - sourceHeight) / 2, sourceWidth, sourceHeight, left, top, width, height);
+}
+
+/**
+ * Builds the flat UV texture from the same manufacturing panel PNGs. The
+ * torso-to-sleeve assembly is intentionally marked approximate until the
+ * cut-and-sew UV correspondence is confirmed against a physical sample.
+ */
+export function composeGarmentPreviewPanel(panels: Map<string, HTMLCanvasElement>, productId: number, side: 'front' | 'back', background: string) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1040;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = background;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    const torso = panels.get(side);
+    if (!torso) return canvas;
+    if (productId === 733) {
+        drawCover(context, torso, 0, 0, canvas.width, canvas.height);
+        return canvas;
+    }
+    // The individual sleeve placement files are kept independent here. Their
+    // physical edge correspondence remains unverified and is not certification.
+    drawCover(context, torso, 210, 0, 620, canvas.height);
+    const leftSleeve = panels.get('sleeve_left');
+    const rightSleeve = panels.get('sleeve_right');
+    if (leftSleeve) drawCover(context, leftSleeve, 0, 0, 210, canvas.height);
+    if (rightSleeve) drawCover(context, rightSleeve, 830, 0, 210, canvas.height);
+    return canvas;
 }
 
 function drawCalibration(canvas: HTMLCanvasElement, placement: ManufacturingPlacement, background: string, panelIndex: number) {
@@ -171,16 +227,10 @@ function drawCalibration(canvas: HTMLCanvasElement, placement: ManufacturingPlac
 }
 
 export async function createManufacturingFiles(draft: Draft): Promise<ManufacturingOutput> {
-    const productId = getCoverageProductId(draft);
-    const profile = getManufacturingProfile(productId, productId === 733 ? 18773 : 33939);
+    const { profile, panels } = await createManufacturingPanelCanvases(draft);
     if (!profile) return { profile, files: [], certificationBlockers: certificationBlockers(profile) };
-    const assets = [...new Set(profile.placements.flatMap(placement => sourceLayers(draft, productId, placement.key).map(layer => layer.asset)))];
-    const images = new Map(await Promise.all(assets.map(async asset => [asset, await loadStencil(asset)] as const)));
     const files = await Promise.all(profile.placements.map(async placement => {
-        const canvas = document.createElement('canvas');
-        canvas.width = placement.width;
-        canvas.height = placement.height;
-        drawComposition(canvas, sourceLayers(draft, productId, placement.key), images, placement, productId, draft.colors.shirt ?? COLORS[0]);
+        const canvas = panels.get(placement.key)!;
         return { placement, blob: await canvasBlob(canvas), mapping: placement.mapping };
     }));
     return { profile, files, certificationBlockers: certificationBlockers(profile) };

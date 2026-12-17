@@ -5,6 +5,7 @@ import {
     ACESFilmicToneMapping, AmbientLight, CanvasTexture, CylinderGeometry, DirectionalLight, Group, LatheGeometry,
     Mesh, MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, Raycaster, RepeatWrapping,
     Scene, SRGBColorSpace, TorusGeometry, Vector2, WebGLRenderer, DoubleSide, ClampToEdgeWrapping,
+    LinearFilter, LinearMipmapLinearFilter,
 } from 'three';
 import type { BufferGeometry } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -14,6 +15,7 @@ import { canonical1414X, normalized1414X } from '../../lib/printful-1414-mapping
 import { COLORS, getArea, getCoverage, getWrapLayers, PRODUCTS } from './design';
 import type { Draft, Layer, Side } from './design';
 import { drawLayers, layerBox } from './render';
+import { composeGarmentPreviewPanel, createManufacturingPanelCanvases } from './manufacturing';
 import { makeClothMesh } from './cloth-mesh';
 import { RESTING_FABRIC, stepFabric } from './fabric-response';
 import { createBodyCloth } from './body-cloth';
@@ -31,7 +33,9 @@ type Props = {
     onChange: (id: string, changes: Partial<Layer>) => void;
     onSide: (side: Side) => void;
     compact?: boolean;
+    dynamicCloth?: boolean;
 };
+type View = 'front' | 'back' | 'left' | 'right';
 type Surface = {
     side: Side; mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
     texture: CanvasTexture; pose: (bend: number, sway: number) => void;
@@ -95,12 +99,13 @@ function drawTailoring(context: CanvasRenderingContext2D, draft: Draft, side: Si
 
 export default function GarmentPreview(props: Props) {
     const { draft, selected, compact = false } = props;
+    const dynamicCloth = props.dynamicCloth ?? false;
     const latest = useRef(props);
     latest.current = props;
     const container = useRef<HTMLDivElement>(null);
     const controller = useRef<{
         surfaces: Surface[]; images: Map<string, HTMLImageElement>; ceramic: MeshStandardMaterial;
-        lookAtSide: (side: Side) => void; turn: (angle: number) => void;
+        lookAtSide: (side: Side) => void; lookAtView: (view: View) => void; turn: (angle: number) => void;
     }>(null);
     const editMode = useRef(true);
     const [editing, setEditing] = useState(true);
@@ -118,7 +123,8 @@ export default function GarmentPreview(props: Props) {
             setFailure('3D needs WebGL. Return to 2D to keep editing.');
             return;
         }
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+        renderer.outputColorSpace = SRGBColorSpace;
         renderer.toneMapping = ACESFilmicToneMapping;
         renderer.toneMappingExposure = .9;
         const element = renderer.domElement;
@@ -164,13 +170,16 @@ export default function GarmentPreview(props: Props) {
         }
         const surfaces: Surface[] = SIDES.map(side => {
             const surface = document.createElement('canvas');
-            surface.width = surface.height = 1040;
+            surface.width = surface.height = 1400;
             const context = surface.getContext('2d')!;
             context.fillStyle = COLORS[0];
             context.fillRect(0, 0, surface.width, surface.height);
             const texture = new CanvasTexture(surface);
             texture.colorSpace = SRGBColorSpace;
             texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+            texture.minFilter = LinearMipmapLinearFilter;
+            texture.magFilter = LinearFilter;
+            texture.generateMipmaps = true;
             const material = new MeshStandardMaterial({
                 map: texture, roughness: rigid ? .2 : .92,
                 bumpMap: rigid ? null : weave, bumpScale: rigid ? 0 : .008,
@@ -198,6 +207,7 @@ export default function GarmentPreview(props: Props) {
                 physics = cloth.physics;
             }
             const mesh = new Mesh(geometry, material);
+            geometry.computeVertexNormals();
             model.add(mesh);
             return { side, mesh, texture, pose, physics };
         });
@@ -210,7 +220,7 @@ export default function GarmentPreview(props: Props) {
                 kind: 'capsule', start: [sign * .5, .36, 0], end: [sign * 2.1, .32, 0], radius: .14,
             });
         }
-        const bodyCloth = ['shirt', 'hoodie', 'pants'].includes(draft.product)
+        const bodyCloth = dynamicCloth && ['shirt', 'hoodie', 'pants'].includes(draft.product)
             ? createBodyCloth(draft.product, surfaces.map(surface => surface.physics!), colliders) : undefined;
 
         function turn(angle: number) {
@@ -223,6 +233,7 @@ export default function GarmentPreview(props: Props) {
         controller.current = {
             surfaces, images, ceramic,
             lookAtSide: side => turn(side === 'back' ? Math.PI : 0),
+            lookAtView: view => turn(view === 'back' ? Math.PI : view === 'left' ? -Math.PI / 2 : view === 'right' ? Math.PI / 2 : 0),
             turn: angle => turn(orbit.getAzimuthalAngle() + angle),
         };
         turn(latest.current.draft.side === 'back' ? Math.PI : 0);
@@ -317,7 +328,7 @@ export default function GarmentPreview(props: Props) {
             const polar = orbit.getPolarAngle();
             const rotation = azimuth - lastAzimuth;
             const horizontal = Math.atan2(Math.sin(rotation), Math.cos(rotation)) / delta;
-            if (bodyCloth) {
+            if (dynamicCloth && bodyCloth) {
                 accumulated += delta;
                 let advanced = false;
                 while (accumulated >= 1 / 60) {
@@ -326,7 +337,7 @@ export default function GarmentPreview(props: Props) {
                     advanced = true;
                 }
                 if (advanced) bodyCloth.render();
-            } else if (!rigid) {
+            } else if (dynamicCloth && !rigid) {
                 fabric = stepFabric(fabric, horizontal, (polar - lastPolar) / delta, delta);
                 const motion = Math.abs(fabric.bendVelocity) + Math.abs(fabric.swayVelocity) + Math.abs(fabric.bend) + Math.abs(fabric.sway);
                 if (motion > .0001 || wasMoving) surfaces.forEach(surface => surface.pose(fabric.bend, fabric.sway));
@@ -375,7 +386,10 @@ export default function GarmentPreview(props: Props) {
         viewer.ceramic.color.set(draft.colors.mug ?? COLORS[0]);
         const artwork = document.createElement('canvas');
         const scratch = document.createElement('canvas');
-        Promise.all(viewer.surfaces.map(async surface => {
+        void (async () => {
+            const manufacturing = draft.product === 'shirt' ? await createManufacturingPanelCanvases(draft) : null;
+            const manufacturingProductId = manufacturing?.profile?.productId ?? 733;
+            Promise.all(viewer.surfaces.map(async surface => {
             const wrapped = getCoverage(draft, draft.product, surface.side) === 'all-over';
             surface.texture.wrapS = wrapped ? RepeatWrapping : ClampToEdgeWrapping;
             const geometry = surface.mesh.geometry;
@@ -391,22 +405,24 @@ export default function GarmentPreview(props: Props) {
             const target = surface.texture.image as HTMLCanvasElement;
             const context = target.getContext('2d')!;
             const [left, top, width, height] = getArea(draft, draft.product, surface.side);
-            artwork.width = width * (wrapped ? 4 : 2);
-            artwork.height = height * 2;
-            drawLayers(artwork, layers, viewer.images, scratch, wrapped || draft.side === surface.side ? selected : undefined, wrapped);
             context.fillStyle = draft.colors[draft.product] ?? COLORS[0];
             context.fillRect(0, 0, target.width, target.height);
-            if (wrapped) {
-                context.drawImage(artwork, 0, 0, target.width, target.height);
+            if (manufacturing?.panels) {
+                const panel = composeGarmentPreviewPanel(manufacturing.panels, manufacturingProductId, surface.side, draft.colors.shirt ?? COLORS[0]);
+                context.drawImage(panel, 0, 0, target.width, target.height);
             } else {
+                artwork.width = width * (wrapped ? 4 : 2);
+                artwork.height = height * 2;
+                drawLayers(artwork, layers, viewer.images, scratch, wrapped || draft.side === surface.side ? selected : undefined, wrapped);
                 if (draft.product === 'mug' || draft.product === 'tote') drawTailoring(context, draft, surface.side);
                 context.drawImage(artwork, left * 2, top * 2);
             }
             surface.texture.needsUpdate = true;
             return results.some(result => result.status === 'rejected');
-        })).then(results => {
-            if (current) setArtworkError(results.some(Boolean));
-        }).catch(() => { if (current) setArtworkError(true); });
+            })).then(results => {
+                if (current) setArtworkError(results.some(Boolean));
+            }).catch(() => { if (current) setArtworkError(true); });
+        })();
         return () => { current = false; };
     }, [draft, selected]);
 
@@ -422,13 +438,19 @@ export default function GarmentPreview(props: Props) {
                         else latest.current.onSide(draft.side === 'front' ? 'back' : 'front');
                     }}>Flip object</button>
                 </div>}
+                {!compact && <div className={styles.actions} role="group" aria-label="Garment views">
+                    {(['front', 'back', 'left', 'right'] as const).map(view => <button key={view} onClick={() => {
+                        if (view === 'front' || view === 'back') props.onSide(view);
+                        controller.current?.lookAtView(view);
+                    }}>{view[0].toUpperCase() + view.slice(1)}</button>)}
+                </div>}
                 {!compact && <div className={styles.actions} role="group" aria-label="3D controls">
                     <button onClick={() => controller.current?.turn(-Math.PI / 4)}>Rotate left</button>
                     <button onClick={() => controller.current?.turn(Math.PI / 4)}>Rotate right</button>
                 </div>}
                 {!compact && <p className={styles.note}>{editing ? 'Drag a design to move it. Drag empty space to rotate.' : 'Drag to rotate. Fabric reacts and settles after each turn.'}</p>}
                 {!compact && <p className={styles.note}>{['shirt', 'hoodie', 'pants'].includes(draft.product)
-                    ? 'Supplied garment reference · Neutral fabric · Limited cloth response while body fit is tuned'
+                    ? (draft.product === 'shirt' ? 'Manufacturing-panel texture source · Sleeve seam assembly remains unverified' : 'Supplied garment reference · Neutral fabric · Dynamic cloth is opt-in')
                     : 'Procedural model · Fit and material remain illustrative'}</p>}
                 {artworkError && <p role="status">Some stencils could not load in 3D.</p>}
                 </>}

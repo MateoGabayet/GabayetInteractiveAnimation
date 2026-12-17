@@ -49,6 +49,8 @@ export function createPrintfulClient(options: PrintfulClientOptions = {}) {
         getTemplates: (productId: number, technique?: string) => get<PrintfulTemplateInfo>(`/mockup-generator/templates/${productId}${technique ? `?technique=${encodeURIComponent(technique)}` : ''}`),
         getVariantPrices: (variantId: number, currency?: string) => get<PrintfulVariantPrice>(`/v2/catalog-variants/${variantId}/prices${currency ? `?currency=${encodeURIComponent(currency)}` : ''}`),
         calculateShippingRates: (request: PrintfulShippingRequest) => post<PrintfulShippingRate[]>('/shipping/rates', request),
+        createMockupTask: (productId: number, request: PrintfulMockupTaskRequest) => post<PrintfulMockupTask>(`/mockup-generator/create-task/${productId}`, request),
+        getMockupTask: (taskKey: string) => get<PrintfulMockupTask>(`/mockup-generator/task?task_key=${encodeURIComponent(taskKey)}`),
         getCountries: () => get<PrintfulCountry[]>('/countries'),
     };
 }
@@ -62,3 +64,5 @@ export type PrintfulCountry = { code: string; name: string; states?: Array<{ cod
 export type PrintfulVariantPrice = { currency: string; product: unknown; variant: unknown; discount_tiers?: unknown[] };
 export type PrintfulShippingRequest = { recipient: { country_code: string; state_code?: string; city?: string; postal_code?: string }; items: Array<{ variant_id: number; quantity: number }> };
 export type PrintfulShippingRate = { id: string; name: string; rate: string; currency: string; minDeliveryDays?: number; maxDeliveryDays?: number; minDeliveryDate?: string; maxDeliveryDate?: string };
+export type PrintfulMockupTaskRequest = { variant_ids: number[]; format: 'png' | 'jpg'; width: number; files: Array<{ type: string; url: string }> };
+export type PrintfulMockupTask = { task_key: string; status: 'pending' | 'completed' | 'failed'; error?: string; mockups?: Array<{ placement: string; variant_ids: number[]; mockup_url: string }>; printfiles?: Array<{ placement: string; variant_ids: number[]; url: string }> };
