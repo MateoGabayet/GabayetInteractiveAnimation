@@ -207,9 +207,20 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
                     {shippingLoading && <p role="status">Requesting a live shipping quotation…</p>}
                     {!shippingLoading && rates.length > 0 && <fieldset className={styles.rateList}><legend>Delivery options</legend>{rates.map(rate => <label key={rate.id}><input type="radio" name="shipping-rate" checked={selectedRate?.id === rate.id} onChange={() => setSelectedRateId(rate.id)} /><span>{rate.name}<small>{rate.minDeliveryDays && rate.maxDeliveryDays ? `${rate.minDeliveryDays}–${rate.maxDeliveryDays} days` : 'Estimated delivery'} · {money(rate.rate, rate.currency)}</small></span></label>)}</fieldset>}
                     {!shippingLoading && !rates.length && variant && destinationReady && <p className={styles.note}>No delivery option is currently returned for this destination.</p>}
+                    <div className={styles.checkoutPurchaseSummary} aria-label="Purchase summary">
+                        <dl className={styles.priceList}>
+                            <div><dt>Estimated retail price</dt><dd>{variant ? money(variant.retailPrice, variant.currency) : '—'}</dd></div>
+                            <div><dt>Delivery</dt><dd>{selectedRate ? money(selectedRate.rate, selectedRate.currency) : '—'}</dd></div>
+                            <div className={styles.total}><dt>Estimated total</dt><dd>{total === null ? '—' : money(total, currency)}</dd></div>
+                        </dl>
+                        <label className={styles.consent}><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
+                            Ask me before publishing this composition to the Collective Archive.</label>
+                        <button className={styles.primary} disabled>Continue to checkout (disabled in development)</button>
+                        <p className={styles.note}>Publication requires explicit consent and a verified purchase.</p>
+                    </div>
                 </section>
-                <section className={styles.orderReview} aria-label="Order review">
-                    <h3>Your composition</h3>
+                <section className={styles.orderReview} aria-label="Product preview">
+                    <h3>{selectedMockup ? 'Product preview' : 'Your composition'}</h3>
                     <div className={styles.checkoutPreviewRow}>
                         {selectedMockup ? <div className={styles.officialMockup} aria-label="Official Printful product preview">
                             <div className={styles.checkoutPreviewToolbar} role="group" aria-label="Official mockup viewing angle">
@@ -221,29 +232,20 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
                             <GarmentPreview compact draft={{ ...draft, side: previewSide }} selected={undefined} onSelect={() => undefined} onChange={() => undefined} onSide={setPreviewSide} />
                         </div>}
                         <div className={styles.checkoutPreviewNotes}>
-                            <p className={styles.note}>Private artwork is used only for this preview.</p>
+                            
                             {allOver && <p className={styles.checkoutWarning}>All-over printing is pending physical sample approval. Production remains disabled.</p>}
                             <label className={styles.consent}><input type="checkbox" checked={previewAuthorized} onChange={event => {
                                 setPreviewAuthorized(event.target.checked);
                                 if (!event.target.checked) { setPreviewTask(null); setPreviewError(''); }
                             }} />
-                                I authorize a temporary upload of these manufacturing files to Printful for this preview only.</label>
+                                Allow temporary artwork upload to Printful for this preview only.</label>
                             <button type="button" className={styles.previewProductButton} disabled={!variant || !previewAuthorized || previewBusy} onClick={previewProduct}>
-                                {previewBusy ? 'Generating Printful preview…' : 'Preview product'}
+                                {previewBusy ? 'Generating Printful preview…' : selectedMockup ? 'Regenerate preview' : 'Preview product'}
                             </button>
-                            <p className={styles.note}>Development only · no order or payment. Temporary files are removed after completion.</p>
+                            <p className={styles.note}>Temporary artwork is removed after completion.</p>
                             {previewError && <p className={styles.checkoutError} role="alert">{previewError}</p>}
                         </div>
                     </div>
-                    <dl className={styles.priceList}>
-                        <div><dt>Estimated retail price</dt><dd>{variant ? money(variant.retailPrice, variant.currency) : '—'}</dd></div>
-                        <div><dt>Delivery</dt><dd>{selectedRate ? money(selectedRate.rate, selectedRate.currency) : '—'}</dd></div>
-                        <div className={styles.total}><dt>Estimated total</dt><dd>{total === null ? '—' : money(total, currency)}</dd></div>
-                    </dl>
-                    <label className={styles.consent}><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
-                        Ask me before publishing this composition to the Collective Archive.</label>
-                    <button className={styles.primary} disabled>Continue to checkout (disabled in development)</button>
-                    <p className={styles.note}>Publication requires explicit consent and a verified purchase. Neither is recorded in this test.</p>
                 </section>
             </div>}
         </section>
