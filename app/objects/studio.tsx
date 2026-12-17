@@ -18,6 +18,13 @@ const PAGE_SIZE = 8;
 const SAVED_PAGE_SIZE = 8;
 const EMPTY_LAYERS: Layer[] = [];
 const COLOR_NAMES = ['Chalk', 'Ink', 'Stone'];
+// Curated sRGB starting points, not a manufacturer-certified gamut or ink chart.
+const INK_SWATCHES = [
+    ['White', '#ffffff'], ['Chalk', '#f4efe5'], ['Sand', '#d7c6a5'], ['Stone', '#a8a394'], ['Graphite', '#5b5857'], ['Black', '#232323'],
+    ['Rose', '#c66f81'], ['Red', '#bd363c'], ['Brick', '#a54c37'], ['Orange', '#d87836'], ['Ochre', '#c49b36'], ['Yellow', '#e4c64a'],
+    ['Olive', '#797d45'], ['Sage', '#94ad89'], ['Green', '#378653'], ['Forest', '#235b47'], ['Teal', '#348c8a'], ['Turquoise', '#58b8b6'],
+    ['Sky', '#82b1d2'], ['Blue', '#376fa9'], ['Cobalt', '#304d9b'], ['Navy', '#28384f'], ['Violet', '#78599e'], ['Plum', '#70415e'],
+] as const;
 const PRINT_CHOICES: Record<Coverage, { title: string; description: string }> = {
     standard: { title: 'Standard print', description: 'Small central print area' },
     oversized: { title: 'Large print', description: 'Adjustable print area' },
@@ -379,7 +386,8 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     {founderAuthenticated && <Link className={styles.publishLink} href="/objects/founder" target="_blank" rel="noopener noreferrer"
                         title="Choose a saved design and explicitly publish it">Publish to archive ↗</Link>}
                     <button className={styles.orderButton} onClick={() => setCheckoutOpen(true)} disabled={!layers.length}>Order this T-shirt</button>
-                    <button className={styles.primary} onClick={download} disabled={!layers.length || exporting}>
+                    <button className={styles.primary} onClick={download} disabled={!layers.length || exporting}
+                        title={wrapped ? 'Export continuous wrap artwork; manufacturing requires separate panel files.' : 'Export transparent artwork; manufacturing requires supplier-specific dimensions.'}>
                         {exporting ? 'Exporting…' : 'Export artwork PNG'}
                     </button>
                     {founderAuthenticated && <button onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Manufacturing files · inspection</button>}
@@ -414,8 +422,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                             setStatus('');
                         }}>Return to T-shirt</button>}
                     </div>
-                    <fieldset className={styles.choices}>
-                        <legend>Where should your design be printed?</legend>
+                    <fieldset className={styles.choices} aria-label="Print coverage">
                         <div className={styles.printChoices} role="group" aria-label="Print coverage">
                             {(Object.keys(PRINT_CHOICES) as Coverage[]).map(choice => (
                                 <button key={choice} aria-pressed={coverage === choice} onClick={() => chooseCoverage(choice)}>
@@ -477,10 +484,6 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                             </div>
                         )}
                     </div>
-                    <p className={styles.note}>
-                        {coverage === 'all-over' ? 'One continuous wrap · Left and right edges join around the object.'
-                            : 'Preview coverage · The artwork clips at the print boundary.'}
-                    </p>
                     {coverage === 'oversized' && <details className={styles.placement}>
                         <summary>Adjust preview print area</summary>
                         <div className={styles.actions}>
@@ -532,11 +535,24 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                         ))}
                     </ol>
                     {active && <div className={styles.controls}>
-                        <label>Ink <input type="color" value={active.color}
-                            onChange={event => updateLayer(active.id, { color: event.target.value })} /></label>
+                        <fieldset className={styles.inkPalette}>
+                            <legend>Ink</legend>
+                            <div className={styles.inkSwatches} role="group" aria-label="Stencil ink colours">
+                                {INK_SWATCHES.map(([name, color]) => (
+                                    <button key={color} type="button" className={`${styles.swatch} ${styles.inkSwatch}`}
+                                        style={{ backgroundColor: color }} title={`${name} · ${color}`} aria-label={`Ink: ${name}`}
+                                        aria-pressed={active.color.toLowerCase() === color}
+                                        onClick={() => updateLayer(active.id, { color })} />
+                                ))}
+                            </div>
+                            <label className={styles.customInk} title="Custom sRGB ink. Printed colours may differ.">
+                                <span>Custom</span>
+                                <input type="color" aria-label="Custom stencil ink" value={active.color}
+                                    onChange={event => updateLayer(active.id, { color: event.target.value })} />
+                                <code>{active.color.toUpperCase()}</code>
+                            </label>
+                        </fieldset>
                         {([
-                            ['Horizontal position', 'x', 0, 100, '%'],
-                            ['Vertical position', 'y', 0, 100, '%'],
                             ['Scale', 'size', 8, MAX_SCALE, '%'],
                             ['Rotation', 'rotation', -180, 180, '°'],
                         ] as const).map(([label, key, min, max, unit]) => (
@@ -546,10 +562,22 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                                     onChange={event => updateLayer(active.id, { [key]: event.target.valueAsNumber })} />
                             </label>
                         ))}
+                        <details className={styles.precisePosition} key={active.id}>
+                            <summary>Position</summary>
+                            {([
+                                ['Horizontal position', 'x'],
+                                ['Vertical position', 'y'],
+                            ] as const).map(([label, key]) => (
+                                <label key={key}>
+                                    <span>{label} <span aria-hidden="true">{active[key]}%</span></span>
+                                    <input type="range" aria-label={label} min={0} max={100} value={active[key]}
+                                        onChange={event => updateLayer(active.id, { [key]: event.target.valueAsNumber })} />
+                                </label>
+                            ))}
+                        </details>
                         <div className={styles.actions}>
                             <button disabled={layers.at(-1)?.id === active.id} onClick={() => reorder(active.id, 1)}>Raise</button>
                             <button disabled={layers[0]?.id === active.id} onClick={() => reorder(active.id, -1)}>Lower</button>
-                            <button onClick={() => removeLayer(active.id)}>Remove</button>
                         </div>
                     </div>}
                 </section>
@@ -584,11 +612,6 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     </>
                 ))}
             </details>
-            <footer className={styles.footer}>
-                <p>{coverage === 'all-over'
-                    ? 'PNG exports the continuous wrap. Production requires the supplier’s panel templates.'
-                    : 'PNG contains transparent artwork for the current placement. Production dimensions require a supplier template.'}</p>
-            </footer>
             {manufacturingOpen && founderAuthenticated && <ManufacturingPreview draft={draft} onClose={() => setManufacturingOpen(false)} />}
             {checkoutOpen && <Checkout draft={draft} onClose={() => setCheckoutOpen(false)} />}
         </main>

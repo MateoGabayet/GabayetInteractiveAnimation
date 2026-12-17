@@ -451,9 +451,9 @@ export default function GarmentPreview(props: Props) {
                             <path d="M25 5l4 1-1 4M7 27l-4-1 1-4" />
                         </svg>
                     </button>
-                    <span>{editing ? 'Drag artwork to edit · drag empty space to orbit' : 'Drag to orbit · tap icon to edit'}</span>
+                    <span>{editing ? 'Drag to edit · orbit' : 'Orbit mode'}</span>
                 </div>}
-                {!compact && <p className={styles.note}>{draft.product === 'shirt'
+                {!compact && <p className={`${styles.note} ${styles.previewDisclaimer}`}>{draft.product === 'shirt'
                     ? 'Interactive artwork preview · Printful panel and seam accuracy remains unverified'
                     : 'Interactive garment preview · Fit and material remain illustrative'}</p>}
                 {artworkError && <p role="status">Some stencils could not load in 3D.</p>}
