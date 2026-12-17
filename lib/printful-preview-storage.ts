@@ -1,4 +1,5 @@
 import 'server-only';
+import { constructSignedPreviewUrl } from './printful-preview-url';
 
 const bucket = process.env.PRINTFUL_PREVIEW_BUCKET || 'printful-previews';
 
@@ -30,7 +31,7 @@ export async function signedTemporaryPreview(path: string, expiresIn = 600) {
     if (!response.ok) throw Error('Temporary preview URL could not be created.');
     const result = await response.json() as { signedURL?: string };
     if (!result.signedURL) throw Error('Temporary preview URL was not returned.');
-    return new URL(result.signedURL, url).toString();
+    return constructSignedPreviewUrl(url, result.signedURL);
 }
 
 export async function removeTemporaryPreview(path: string) {
