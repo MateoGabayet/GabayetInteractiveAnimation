@@ -6,6 +6,7 @@ import { getCoverage } from './design';
 import type { Draft } from './design';
 import { validateCheckoutDestination, type CheckoutCountry } from '../../lib/checkout-destination';
 import { createManufacturingFiles } from './manufacturing';
+import { uniqueMockupViews } from '../../lib/printful-mockup-views';
 import styles from './studio.module.css';
 
 const GarmentPreview = dynamic(() => import('./garment-preview'), { ssr: false, loading: () => <p role="status">Loading garment preview…</p> });
@@ -15,7 +16,7 @@ type Product = { id: number; title: string; brand: string | null; model: string 
 type Catalog = { currency: string; products: Product[] };
 type Rate = { id: string; name: string; rate: string; currency: string; minDeliveryDays?: number; maxDeliveryDays?: number };
 type Destination = { countryCode: string; city: string; postalCode: string; stateCode: string };
-type Mockup = { placement: string; variant_ids: number[]; mockup_url: string };
+type Mockup = { placement: string; variant_ids: number[]; mockup_url: string; extra?: Array<{ title?: string; option?: string; option_group?: string; url: string }> };
 type MockupTask = { task_key: string; status: 'pending' | 'completed' | 'failed'; error?: string; mockups?: Mockup[] };
 
 function money(amount: string | number, currency: string) {
@@ -37,6 +38,7 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
     const [previewAuthorized, setPreviewAuthorized] = useState(false);
     const [previewBusy, setPreviewBusy] = useState(false);
     const [previewTask, setPreviewTask] = useState<MockupTask | null>(null);
+    const [previewViewIndex, setPreviewViewIndex] = useState(0);
     const [previewError, setPreviewError] = useState('');
     const [loading, setLoading] = useState(true);
     const [shippingLoading, setShippingLoading] = useState(false);
@@ -74,7 +76,12 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
     const selectedRate = rates.find(rate => rate.id === selectedRateId) ?? rates[0];
     const total = variant && selectedRate ? Number(variant.retailPrice) + Number(selectedRate.rate) : null;
     const selectedCountry = countries.find(country => country.code === destination.countryCode);
-    const destinationError = validateCheckoutDestination(destination, selectedCountry);
+    const hasDeliveryInput = Boolean(destination.city.trim() || destination.postalCode.trim() || destination.stateCode.trim());
+    const destinationError = hasDeliveryInput ? validateCheckoutDestination(destination, selectedCountry) : '';
+    const destinationReady = Boolean(destination.countryCode && destination.city.trim() && destination.postalCode.trim() && (!selectedCountry?.states.length || destination.stateCode.trim()));
+    const previewViews = useMemo(() => uniqueMockupViews(previewTask?.mockups ?? []), [previewTask]);
+    const selectedMockup = previewViews[previewViewIndex] ?? previewViews[0];
+    const compositionKey = useMemo(() => JSON.stringify(draft), [draft]);
     useEffect(() => {
         const preferred = product?.variants.find(entry => entry.size === 'M' && (allOver || entry.color.toLowerCase() === 'black'))
             ?? product?.variants.find(entry => entry.size === 'M') ?? product?.variants[0];
@@ -94,7 +101,7 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
     }, [product, size, color]);
 
     useEffect(() => {
-        if (!variant || destinationError) {
+        if (!variant || !destinationReady || destinationError) {
             setRates([]);
             setShippingLoading(false);
             return;
@@ -117,7 +124,13 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
         }).catch(error => { if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Shipping unavailable.'); })
             .finally(() => { if (!controller.signal.aborted) setShippingLoading(false); });
         return () => controller.abort();
-    }, [productId, variant?.id, destination, destinationError]);
+    }, [productId, variant?.id, destination, destinationError, destinationReady]);
+
+    useEffect(() => {
+        setPreviewTask(null);
+        setPreviewViewIndex(0);
+        setPreviewError('');
+    }, [productId, variant?.id, compositionKey]);
 
     function changeCountry(countryCode: string) {
         setDestination(previous => ({ ...previous, countryCode, stateCode: '' }));
@@ -129,6 +142,7 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
         setPreviewBusy(true);
         setPreviewError('');
         setPreviewTask(null);
+        setPreviewViewIndex(0);
         try {
             const manufacturing = await createManufacturingFiles(draft);
             if (!manufacturing.profile || manufacturing.profile.productId !== productId || manufacturing.files.length === 0) {
@@ -192,17 +206,22 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
                     {destinationError && <p className={styles.checkoutError} role="alert">{destinationError}</p>}
                     {shippingLoading && <p role="status">Requesting a live shipping quotation…</p>}
                     {!shippingLoading && rates.length > 0 && <fieldset className={styles.rateList}><legend>Delivery options</legend>{rates.map(rate => <label key={rate.id}><input type="radio" name="shipping-rate" checked={selectedRate?.id === rate.id} onChange={() => setSelectedRateId(rate.id)} /><span>{rate.name}<small>{rate.minDeliveryDays && rate.maxDeliveryDays ? `${rate.minDeliveryDays}–${rate.maxDeliveryDays} days` : 'Estimated delivery'} · {money(rate.rate, rate.currency)}</small></span></label>)}</fieldset>}
-                    {!shippingLoading && !rates.length && variant && <p className={styles.note}>No delivery option is currently returned for this destination.</p>}
+                    {!shippingLoading && !rates.length && variant && destinationReady && <p className={styles.note}>No delivery option is currently returned for this destination.</p>}
                 </section>
                 <section className={styles.orderReview} aria-label="Order review">
                     <h3>Your composition</h3>
                     <div className={styles.checkoutPreviewRow}>
-                        <div className={styles.checkoutGarmentPreview} aria-label="Garment composition preview">
+                        {selectedMockup ? <div className={styles.officialMockup} aria-label="Official Printful product preview">
+                            <div className={styles.checkoutPreviewToolbar} role="group" aria-label="Official mockup viewing angle">
+                                {previewViews.map((view, index) => <button key={`${view.url}-${index}`} type="button" aria-pressed={previewViewIndex === index} onClick={() => setPreviewViewIndex(index)}>{view.label}</button>)}
+                            </div>
+                            <figure><img src={selectedMockup.url} alt={`Printful ${selectedMockup.label} product mockup`} /><figcaption>{selectedMockup.label}</figcaption></figure>
+                        </div> : <div className={styles.checkoutGarmentPreview} aria-label="Garment composition preview">
                             <div className={styles.checkoutPreviewToolbar} role="group" aria-label="Garment view"><button type="button" aria-pressed={previewSide === 'front'} onClick={() => setPreviewSide('front')}>Front</button><button type="button" aria-pressed={previewSide === 'back'} onClick={() => setPreviewSide('back')}>Back</button></div>
                             <GarmentPreview compact draft={{ ...draft, side: previewSide }} selected={undefined} onSelect={() => undefined} onChange={() => undefined} onSide={setPreviewSide} />
-                        </div>
+                        </div>}
                         <div className={styles.checkoutPreviewNotes}>
-                            <p className={styles.note}>Your composition stays private in this local review.</p>
+                            <p className={styles.note}>Private artwork is used only for this preview.</p>
                             {allOver && <p className={styles.checkoutWarning}>All-over printing is pending physical sample approval. Production remains disabled.</p>}
                             <label className={styles.consent}><input type="checkbox" checked={previewAuthorized} onChange={event => {
                                 setPreviewAuthorized(event.target.checked);
@@ -212,19 +231,10 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
                             <button type="button" className={styles.previewProductButton} disabled={!variant || !previewAuthorized || previewBusy} onClick={previewProduct}>
                                 {previewBusy ? 'Generating Printful preview…' : 'Preview product'}
                             </button>
-                            <p className={styles.note}>No order, payment, or commercial fulfillment is enabled. Temporary artwork is removed after the preview task completes.</p>
+                            <p className={styles.note}>Development only · no order or payment. Temporary files are removed after completion.</p>
                             {previewError && <p className={styles.checkoutError} role="alert">{previewError}</p>}
                         </div>
                     </div>
-                    {previewTask?.mockups?.length ? <div className={styles.manufacturerMockups} aria-label="Printful product mockups">
-                        <strong>Printful preview · selected variant</strong>
-                        <div className={styles.manufacturerMockupGrid}>
-                            {previewTask.mockups.map(mockup => <figure key={`${mockup.placement}-${mockup.mockup_url}`}>
-                                <img src={mockup.mockup_url} alt={`Printful ${mockup.placement} mockup`} />
-                                <figcaption>{mockup.placement.replaceAll('_', ' ')}</figcaption>
-                            </figure>)}
-                        </div>
-                    </div> : null}
                     <dl className={styles.priceList}>
                         <div><dt>Estimated retail price</dt><dd>{variant ? money(variant.retailPrice, variant.currency) : '—'}</dd></div>
                         <div><dt>Delivery</dt><dd>{selectedRate ? money(selectedRate.rate, selectedRate.currency) : '—'}</dd></div>

@@ -421,6 +421,10 @@
 .checkoutGarmentPreview { min-width: 0; display: grid; gap: 5px; }
 .checkoutGarmentPreview .model { padding: 0; min-width: 0; }
 .checkoutGarmentPreview .modelViewport { width: min(100%, 230px); height: clamp(140px, 22dvh, 210px); aspect-ratio: auto; margin: 0 auto; }
+.officialMockup { min-width: 0; display: grid; gap: 5px; }
+.officialMockup figure { margin: 0; display: grid; gap: 4px; }
+.officialMockup img { display: block; width: 100%; max-height: min(38dvh, 330px); min-height: 220px; object-fit: contain; background: #eee9df; }
+.officialMockup figcaption { font-size: 10px; color: #59554c; text-align: center; }
 .checkoutPreviewToolbar { display: flex; justify-content: center; gap: 5px; }
 .checkoutPreviewToolbar button { padding: 4px 9px; font-size: 11px; }
 .checkoutPreviewToolbar button[aria-pressed="true"] { background: var(--object-ink); color: var(--object-paper); }
@@ -456,6 +460,7 @@
 @media (max-width: 400px) {
     .checkoutPreviewRow { grid-template-columns: 1fr; }
     .checkoutPreviewRow .thumbnail { max-width: 150px; }
+    .officialMockup img { min-height: 160px; }
 }
 
 /* One orbit-mode control instead of discrete rotation/view buttons. */

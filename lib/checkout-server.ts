@@ -1,5 +1,5 @@
 import 'server-only';
-import { createPrintfulClient, type PrintfulCatalogProduct, type PrintfulShippingRate } from './printful-server';
+import { createPrintfulClient, type PrintfulCatalogProduct, type PrintfulPrintfileInfo, type PrintfulShippingRate } from './printful-server';
 import { calculateRetailPrice, parseRetailMarkupBps } from './checkout-pricing';
 import { normalizeCountries, validateCheckoutDestination, type CheckoutCountry } from './checkout-destination';
 import { sizeChartForProduct } from './checkout-size-charts';
@@ -19,14 +19,14 @@ export type CheckoutVariant = {
     availabilityRegions: string[];
 };
 
-export type CheckoutProduct = { id: number; title: string; brand: string | null; model: string | null; variants: CheckoutVariant[]; sizeChart: ReturnType<typeof sizeChartForProduct> };
+export type CheckoutProduct = { id: number; title: string; brand: string | null; model: string | null; variants: CheckoutVariant[]; sizeChart: ReturnType<typeof sizeChartForProduct>; mockupOptions: { optionGroups: string[]; options: string[] } };
 
 function availabilityRegions(variant: NonNullable<PrintfulCatalogProduct['variants']>[number]) {
     if (variant.availability_regions) return Object.keys(variant.availability_regions).filter(region => variant.availability_regions?.[region] !== 'discontinued');
     return variant.availability_status?.filter(entry => entry.status !== 'discontinued').map(entry => entry.region) ?? [];
 }
 
-function normalizeProduct(product: PrintfulCatalogProduct): CheckoutProduct {
+function normalizeProduct(product: PrintfulCatalogProduct, printfiles: PrintfulPrintfileInfo): CheckoutProduct {
     const markup = parseRetailMarkupBps(process.env.PRINTFUL_RETAIL_MARKUP_BPS);
     return {
         id: product.id,
@@ -34,6 +34,7 @@ function normalizeProduct(product: PrintfulCatalogProduct): CheckoutProduct {
         brand: product.brand ?? null,
         model: product.model ?? null,
         sizeChart: sizeChartForProduct(product.id),
+        mockupOptions: { optionGroups: printfiles.option_groups ?? [], options: printfiles.options ?? [] },
         variants: (product.variants ?? []).filter(variant => Number.isInteger(variant.id) && variant.price !== undefined).map(variant => ({
             id: variant.id,
             name: variant.name,
@@ -50,8 +51,11 @@ function normalizeProduct(product: PrintfulCatalogProduct): CheckoutProduct {
 
 export async function getCheckoutCatalog() {
     const client = createPrintfulClient();
-    const products = await Promise.all(CHECKOUT_PRODUCTS.map(productId => client.getCatalogProduct(productId)));
-    const normalized = products.map(normalizeProduct);
+    const products = await Promise.all(CHECKOUT_PRODUCTS.map(async productId => ({
+        product: await client.getCatalogProduct(productId),
+        printfiles: await client.getPrintfiles(productId),
+    })));
+    const normalized = products.map(({ product, printfiles }) => normalizeProduct(product, printfiles));
     if (normalized.some(product => !product.variants.length)) throw Error('No priced Printful variants returned.');
     return { currency: CATALOG_CURRENCY, products: normalized };
 }

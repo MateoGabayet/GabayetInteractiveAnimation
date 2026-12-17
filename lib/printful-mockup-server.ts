@@ -61,6 +61,12 @@ function printfulPlacement(productId: number, placement: string) {
     return `${placement}_dtfabric`;
 }
 
+function mockupSelections(info: { option_groups?: string[]; options?: string[] }) {
+    const options = (info.options ?? []).filter(option => option === 'Front' || option === 'Back');
+    const groups = (info.option_groups ?? []).filter(group => group === 'Flat' || /^(men's|men\b)/i.test(group)).slice(0, 2);
+    return { option_groups: groups, options };
+}
+
 export async function createDevelopmentMockupPreview(input: PreviewInput): Promise<PreviewResult> {
     validatePreviewAuthorization(input.authorized);
     if (![733, 1414].includes(input.productId) || !Number.isInteger(input.variantId)) throw Error('Unsupported Printful preview variant.');
@@ -72,10 +78,12 @@ export async function createDevelopmentMockupPreview(input: PreviewInput): Promi
     const client = createPrintfulClient();
     const product = await client.getCatalogProduct(input.productId);
     if (!product.variants?.some(variant => variant.id === input.variantId)) throw Error('Select an available Printful variant.');
+    const selections = mockupSelections(await client.getPrintfiles(input.productId));
     const request: PrintfulMockupTaskRequest = {
         variant_ids: [input.variantId],
         format: 'png',
         width: 1200,
+        ...selections,
         files: input.files.map(file => ({
             ...file,
             type: printfulPlacement(input.productId, file.type),
