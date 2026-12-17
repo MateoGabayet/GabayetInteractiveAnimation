@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createPrintfulClient, type PrintfulMockupTask, type PrintfulMockupTaskRequest } from './printful-server';
 import { validateMockupFiles as validateTemporaryFiles, validatePreviewAuthorization, validatePreviewPlacements, type MockupArtworkFile } from './printful-mockup-validation';
 import { removeTemporaryPreview, signedTemporaryPreview, storeTemporaryPreview } from './printful-preview-storage';
+import { getManufacturingProfile } from './printful-profiles';
 
 type PreviewInput = { productId: number; variantId: number; files: MockupArtworkFile[]; authorized: boolean; artworkKey?: string };
 type PreviewResult = { task: PrintfulMockupTask; cached: boolean };
@@ -41,6 +42,25 @@ function rateLimit() {
     requestTimes.push(now);
 }
 
+function printfulPosition(productId: number, variantId: number, placement: string) {
+    const profile = getManufacturingProfile(productId, variantId);
+    const panel = profile?.placements.find(item => item.key === placement);
+    if (!panel) throw Error(`No verified Printful printfile profile for ${placement}.`);
+    return {
+        area_width: panel.width,
+        area_height: panel.height,
+        width: panel.width,
+        height: panel.height,
+        top: 0,
+        left: 0,
+    };
+}
+
+function printfulPlacement(productId: number, placement: string) {
+    if (productId !== 1414) return placement;
+    return `${placement}_dtfabric`;
+}
+
 export async function createDevelopmentMockupPreview(input: PreviewInput): Promise<PreviewResult> {
     validatePreviewAuthorization(input.authorized);
     if (![733, 1414].includes(input.productId) || !Number.isInteger(input.variantId)) throw Error('Unsupported Printful preview variant.');
@@ -52,7 +72,16 @@ export async function createDevelopmentMockupPreview(input: PreviewInput): Promi
     const client = createPrintfulClient();
     const product = await client.getCatalogProduct(input.productId);
     if (!product.variants?.some(variant => variant.id === input.variantId)) throw Error('Select an available Printful variant.');
-    const request: PrintfulMockupTaskRequest = { variant_ids: [input.variantId], format: 'png', width: 1200, files: input.files };
+    const request: PrintfulMockupTaskRequest = {
+        variant_ids: [input.variantId],
+        format: 'png',
+        width: 1200,
+        files: input.files.map(file => ({
+            ...file,
+            type: printfulPlacement(input.productId, file.type),
+            position: printfulPosition(input.productId, input.variantId, file.type),
+        })),
+    };
     const task = await client.createMockupTask(input.productId, request);
     taskCache.set(key, { task, expiresAt: Date.now() + CACHE_MS });
     return { task, cached: false };

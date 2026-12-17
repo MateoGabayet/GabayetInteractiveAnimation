@@ -65,8 +65,9 @@ test('development retail pricing is deterministic and configurable without expos
 test('mockup task sends the documented placement and image_url keys', async () => {
     const requests = [];
     const client = createPrintfulClient({ token: 'test-token', fetchImpl: fakeFetch({ code: 200, result: { task_key: 'gt-123', status: 'pending' } }, requests) });
-    await client.createMockupTask(1414, { variant_ids: [33939], format: 'png', width: 1200, files: [{ type: 'front', url: 'https://preview.example/front.png' }] });
-    assert.deepEqual(JSON.parse(requests[0].init.body).files, [{ placement: 'front', image_url: 'https://preview.example/front.png' }]);
+    const position = { area_width: 4200, area_height: 5400, width: 4200, height: 5400, top: 0, left: 0 };
+    await client.createMockupTask(1414, { variant_ids: [33939], format: 'png', width: 1200, files: [{ type: 'front', url: 'https://preview.example/front.png', position }] });
+    assert.deepEqual(JSON.parse(requests[0].init.body).files, [{ placement: 'front', image_url: 'https://preview.example/front.png', position }]);
 });
 
 test('structured Printful errors retain useful messages without signed URLs or tokens', async () => {
