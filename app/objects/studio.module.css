@@ -448,3 +448,10 @@
     .checkoutPreviewRow { grid-template-columns: 1fr; }
     .checkoutPreviewRow .thumbnail { max-width: 150px; }
 }
+
+/* One orbit-mode control instead of discrete rotation/view buttons. */
+.orbitControls { display: flex; align-items: center; justify-content: center; gap: 9px; flex: none; }
+.orbitControls span { font-size: 11px; color: #59554c; }
+.editorShell .orbitControls .orbitButton { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+.editorShell .orbitControls .orbitButton::before { border-radius: 50%; }
+@media (max-width: 500px) { .orbitControls span { font-size: 10px; } }

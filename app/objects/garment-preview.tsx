@@ -11,11 +11,10 @@ import type { BufferGeometry } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadStencil } from '../../lib/assets';
-import { canonical1414X, normalized1414X } from '../../lib/printful-1414-mapping';
+import { PRINTFUL_1414_COMPOSITION } from '../../lib/printful-1414-mapping';
 import { COLORS, getArea, getCoverage, getWrapLayers, PRODUCTS } from './design';
 import type { Draft, Layer, Side } from './design';
 import { drawLayers, layerBox } from './render';
-import { composeGarmentPreviewPanel, createManufacturingPanelCanvases } from './manufacturing';
 import { makeClothMesh } from './cloth-mesh';
 import { RESTING_FABRIC, stepFabric } from './fabric-response';
 import { createBodyCloth } from './body-cloth';
@@ -26,7 +25,6 @@ import styles from './studio.module.css';
 
 const SIDES = ['front', 'back'] as const;
 const clampPosition = (value: number) => Math.round(Math.max(0, Math.min(100, value)));
-const shared1414Wrap = (draft: Draft) => getWrapLayers(draft, 'shirt').map(layer => ({ ...layer, x: normalized1414X(canonical1414X(layer.x)) }));
 type Props = {
     draft: Draft; selected?: string;
     onSelect: (id: string | undefined) => void;
@@ -35,7 +33,6 @@ type Props = {
     compact?: boolean;
     dynamicCloth?: boolean;
 };
-type View = 'front' | 'back' | 'left' | 'right';
 type Surface = {
     side: Side; mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
     texture: CanvasTexture; pose: (bend: number, sway: number) => void;
@@ -98,17 +95,17 @@ function drawTailoring(context: CanvasRenderingContext2D, draft: Draft, side: Si
 }
 
 export default function GarmentPreview(props: Props) {
-    const { draft, selected, compact = false } = props;
+    const { draft, compact = false } = props;
     const dynamicCloth = props.dynamicCloth ?? false;
     const latest = useRef(props);
     latest.current = props;
     const container = useRef<HTMLDivElement>(null);
     const controller = useRef<{
         surfaces: Surface[]; images: Map<string, HTMLImageElement>; ceramic: MeshStandardMaterial;
-        lookAtSide: (side: Side) => void; lookAtView: (view: View) => void; turn: (angle: number) => void;
+        lookAtSide: (side: Side) => void;
     }>(null);
-    const editMode = useRef(true);
-    const [editing, setEditing] = useState(true);
+    const editMode = useRef(!compact);
+    const [editing, setEditing] = useState(!compact);
     const [failure, setFailure] = useState('');
     const [artworkError, setArtworkError] = useState(false);
 
@@ -233,8 +230,6 @@ export default function GarmentPreview(props: Props) {
         controller.current = {
             surfaces, images, ceramic,
             lookAtSide: side => turn(side === 'back' ? Math.PI : 0),
-            lookAtView: view => turn(view === 'back' ? Math.PI : view === 'left' ? -Math.PI / 2 : view === 'right' ? Math.PI / 2 : 0),
-            turn: angle => turn(orbit.getAzimuthalAngle() + angle),
         };
         turn(latest.current.draft.side === 'back' ? Math.PI : 0);
         const raycaster = new Raycaster();
@@ -253,7 +248,7 @@ export default function GarmentPreview(props: Props) {
             const wrapped = getCoverage(state, state.product, surface.side) === 'all-over';
             return {
                 side: surface.side, area, wrapped,
-                x: wrapped ? hit.uv.x * 100 : (hit.uv.x * 520 - area[0]) / area[2] * 100,
+                x: wrapped ? ((hit.uv.x % 1 + 1) % 1) * 100 : (hit.uv.x * 520 - area[0]) / area[2] * 100,
                 y: wrapped ? (1 - hit.uv.y) * 100 : ((1 - hit.uv.y) * 520 - area[1]) / area[3] * 100,
             };
         }
@@ -267,11 +262,13 @@ export default function GarmentPreview(props: Props) {
             const picked = [...layers].reverse().find(layer => {
                 const image = images.get(layer.asset);
                 if (!image) return false;
-                const width = hit.area[2] * (hit.wrapped ? 2 : 1);
-                const box = layerBox(layer, image, width, hit.area[3]);
+                const shirtWrap = hit.wrapped && state.draft.product === 'shirt';
+                const width = shirtWrap ? PRINTFUL_1414_COMPOSITION.width : hit.area[2] * (hit.wrapped ? 2 : 1);
+                const height = shirtWrap ? PRINTFUL_1414_COMPOSITION.height : hit.area[3];
+                const box = layerBox(layer, image, width, height);
                 let offsetX = hit.x * width / 100 - box.centerX;
                 if (hit.wrapped) offsetX -= Math.round(offsetX / width) * width;
-                const offsetY = hit.y * hit.area[3] / 100 - box.centerY;
+                const offsetY = hit.y * height / 100 - box.centerY;
                 return Math.abs(offsetX * Math.cos(box.angle) + offsetY * Math.sin(box.angle)) <= box.width / 2
                     && Math.abs(-offsetX * Math.sin(box.angle) + offsetY * Math.cos(box.angle)) <= box.height / 2;
             });
@@ -384,74 +381,81 @@ export default function GarmentPreview(props: Props) {
         if (!viewer) return;
         let current = true;
         viewer.ceramic.color.set(draft.colors.mug ?? COLORS[0]);
-        const artwork = document.createElement('canvas');
-        const scratch = document.createElement('canvas');
-        void (async () => {
-            const manufacturing = draft.product === 'shirt' ? await createManufacturingPanelCanvases(draft) : null;
-            const manufacturingProductId = manufacturing?.profile?.productId ?? 733;
-            Promise.all(viewer.surfaces.map(async surface => {
-            const wrapped = getCoverage(draft, draft.product, surface.side) === 'all-over';
-            surface.texture.wrapS = wrapped ? RepeatWrapping : ClampToEdgeWrapping;
-            const geometry = surface.mesh.geometry;
-            geometry.setAttribute('uv', geometry.getAttribute(wrapped ? 'wrapUv' : 'flatUv'));
-            const layers = wrapped ? (draft.product === 'shirt' ? shared1414Wrap(draft) : getWrapLayers(draft, draft.product))
-                : draft.designs[`${draft.product}:${surface.side}`] ?? [];
-            const ids = [...new Set(layers.map(layer => layer.asset))];
-            const results = await Promise.allSettled(ids.map(loadStencil));
-            if (!current) return false;
+        // The reference mesh has cylindrical wrap UVs, not Printful panel UVs.
+        // Feed it a complete continuous composition. Manufacturing exports
+        // remain independent until actual cut-and-sew UV islands are available.
+        const wrap = getCoverage(draft, draft.product, draft.side) === 'all-over';
+        const wrapLayers = wrap ? getWrapLayers(draft, draft.product) : [];
+        const allLayers = wrap ? wrapLayers : SIDES.flatMap(side => draft.designs[`${draft.product}:${side}`] ?? []);
+        const ids = [...new Set(allLayers.map(layer => layer.asset))];
+        void Promise.allSettled(ids.map(loadStencil)).then(results => {
+            if (!current) return;
             results.forEach((result, index) => {
                 if (result.status === 'fulfilled') viewer.images.set(ids[index], result.value);
             });
-            const target = surface.texture.image as HTMLCanvasElement;
-            const context = target.getContext('2d')!;
-            const [left, top, width, height] = getArea(draft, draft.product, surface.side);
-            context.fillStyle = draft.colors[draft.product] ?? COLORS[0];
-            context.fillRect(0, 0, target.width, target.height);
-            if (manufacturing?.panels) {
-                const panel = composeGarmentPreviewPanel(manufacturing.panels, manufacturingProductId, surface.side, draft.colors.shirt ?? COLORS[0]);
-                context.drawImage(panel, 0, 0, target.width, target.height);
-            } else {
-                artwork.width = width * (wrapped ? 4 : 2);
-                artwork.height = height * 2;
-                drawLayers(artwork, layers, viewer.images, scratch, wrapped || draft.side === surface.side ? selected : undefined, wrapped);
-                if (draft.product === 'mug' || draft.product === 'tote') drawTailoring(context, draft, surface.side);
-                context.drawImage(artwork, left * 2, top * 2);
+            const artwork = document.createElement('canvas');
+            const scratch = document.createElement('canvas');
+            if (wrap) {
+                const area = getArea(draft, draft.product, draft.side);
+                const ratio = draft.product === 'shirt'
+                    ? PRINTFUL_1414_COMPOSITION.width / PRINTFUL_1414_COMPOSITION.height
+                    : area[2] * 2 / area[3];
+                artwork.width = 2048;
+                artwork.height = Math.round(artwork.width / ratio);
+                drawLayers(artwork, wrapLayers, viewer.images, scratch, undefined, true);
             }
-            surface.texture.needsUpdate = true;
-            return results.some(result => result.status === 'rejected');
-            })).then(results => {
-                if (current) setArtworkError(results.some(Boolean));
-            }).catch(() => { if (current) setArtworkError(true); });
-        })();
+            for (const surface of viewer.surfaces) {
+                const geometry = surface.mesh.geometry;
+                geometry.setAttribute('uv', geometry.getAttribute(wrap ? 'wrapUv' : 'flatUv'));
+                surface.texture.wrapS = wrap ? RepeatWrapping : ClampToEdgeWrapping;
+                const target = surface.texture.image as HTMLCanvasElement;
+                if (target.width !== (wrap ? artwork.width : 1400)) target.width = wrap ? artwork.width : 1400;
+                if (target.height !== (wrap ? artwork.height : 1400)) target.height = wrap ? artwork.height : 1400;
+                const context = target.getContext('2d')!;
+                context.fillStyle = draft.colors[draft.product] ?? COLORS[0];
+                context.fillRect(0, 0, target.width, target.height);
+                if (wrap) {
+                    context.drawImage(artwork, 0, 0);
+                } else {
+                    const [left, top, width, height] = getArea(draft, draft.product, surface.side);
+                    const scale = target.width / 520;
+                    artwork.width = Math.max(1, Math.round(width * scale));
+                    artwork.height = Math.max(1, Math.round(height * scale));
+                    drawLayers(artwork, draft.designs[`${draft.product}:${surface.side}`] ?? [], viewer.images, scratch, undefined, false);
+                    if (draft.product === 'mug' || draft.product === 'tote') {
+                        context.save();
+                        context.scale(scale / 2, scale / 2);
+                        drawTailoring(context, draft, surface.side);
+                        context.restore();
+                    }
+                    context.drawImage(artwork, left * scale, top * scale, width * scale, height * scale);
+                }
+                surface.texture.needsUpdate = true;
+            }
+            setArtworkError(results.some(result => result.status === 'rejected'));
+        }).catch(() => { if (current) setArtworkError(true); });
         return () => { current = false; };
-    }, [draft, selected]);
+    }, [draft]);
 
     return (
         <div className={styles.model}>
             <div ref={container} className={styles.modelViewport} hidden={!!failure} />
             {failure ? <p role="status">{failure}</p> : <>
-                {!compact && <div className={styles.actions} role="group" aria-label="3D editing">
-                    <button aria-pressed={editing} onClick={() => { editMode.current = true; setEditing(true); }}>Edit design</button>
-                    <button aria-pressed={!editing} onClick={() => { editMode.current = false; setEditing(false); }}>Rotate object</button>
-                    <button onClick={() => {
-                        if (getCoverage(draft, draft.product, draft.side) === 'all-over') controller.current?.turn(Math.PI);
-                        else latest.current.onSide(draft.side === 'front' ? 'back' : 'front');
-                    }}>Flip object</button>
+                {!compact && <div className={styles.orbitControls}>
+                    <button type="button" className={styles.orbitButton} aria-label={editing ? 'Enable orbit-only rotation' : 'Return to artwork editing'}
+                        title={editing ? 'Orbit: drag anywhere to rotate' : 'Edit: drag artwork to move it'}
+                        aria-pressed={!editing} onClick={() => { editMode.current = !editMode.current; setEditing(editMode.current); }}>
+                        <svg viewBox="0 0 32 32" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <circle cx="16" cy="16" r="9" strokeDasharray="2 3" opacity=".65" />
+                            <ellipse cx="16" cy="16" rx="14" ry="6" transform="rotate(-32 16 16)" />
+                            <path d="M25 5l4 1-1 4M7 27l-4-1 1-4" />
+                        </svg>
+                    </button>
+                    <span>{editing ? 'Drag artwork to edit · drag empty space to orbit' : 'Drag to orbit · tap icon to edit'}</span>
                 </div>}
-                {!compact && <div className={styles.actions} role="group" aria-label="Garment views">
-                    {(['front', 'back', 'left', 'right'] as const).map(view => <button key={view} onClick={() => {
-                        if (view === 'front' || view === 'back') props.onSide(view);
-                        controller.current?.lookAtView(view);
-                    }}>{view[0].toUpperCase() + view.slice(1)}</button>)}
-                </div>}
-                {!compact && <div className={styles.actions} role="group" aria-label="3D controls">
-                    <button onClick={() => controller.current?.turn(-Math.PI / 4)}>Rotate left</button>
-                    <button onClick={() => controller.current?.turn(Math.PI / 4)}>Rotate right</button>
-                </div>}
-                {!compact && <p className={styles.note}>{editing ? 'Drag a design to move it. Drag empty space to rotate.' : 'Drag to rotate. Fabric reacts and settles after each turn.'}</p>}
-                {!compact && <p className={styles.note}>{['shirt', 'hoodie', 'pants'].includes(draft.product)
-                    ? (draft.product === 'shirt' ? 'Manufacturing-panel texture source · Sleeve seam assembly remains unverified' : 'Supplied garment reference · Neutral fabric · Dynamic cloth is opt-in')
-                    : 'Procedural model · Fit and material remain illustrative'}</p>}
+                {!compact && <p className={styles.note}>{draft.product === 'shirt'
+                    ? 'Interactive artwork preview · Printful panel and seam accuracy remains unverified'
+                    : 'Interactive garment preview · Fit and material remain illustrative'}</p>}
                 {artworkError && <p role="status">Some stencils could not load in 3D.</p>}
                 </>}
         </div>
