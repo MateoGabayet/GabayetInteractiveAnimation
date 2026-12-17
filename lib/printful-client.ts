@@ -18,10 +18,21 @@ function configuredToken(token?: string) {
 export function createPrintfulClient(options: PrintfulClientOptions = {}) {
     const fetchImpl = options.fetchImpl ?? fetch;
     const token = configuredToken(options.token);
+    function errorMessage(value: unknown): string {
+        const fields = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+        const detail = typeof value === 'string' ? value
+            : [fields.message, fields.reason, fields.description].find((item): item is string => typeof item === 'string' && item.trim().length > 0);
+        return (detail || 'Printful request failed.')
+            .replaceAll(token, '[redacted]')
+            .replace(/https?:\/\/[^\s"'<>]+/gi, '[redacted URL]')
+            .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [redacted]')
+            .replace(/\b(?:sb_secret_|eyJ)[A-Za-z0-9_.-]+/g, '[redacted]')
+            .slice(0, 400);
+    }
     async function get<T>(path: string): Promise<T> {
         const response = await fetchImpl(`${PRINTFUL_API_ORIGIN}${path}`, { method: 'GET', headers: { Accept: 'application/json', Authorization: `Bearer ${token}` }, cache: 'no-store' });
-        const payload = await response.json() as { code?: number; result?: T; error?: string };
-        if (!response.ok || payload.result === undefined) throw new PrintfulApiError(payload.error ?? 'Printful request failed.', response.status, payload.code ?? null);
+        const payload = await response.json() as { code?: number; result?: T; error?: unknown };
+        if (!response.ok || payload.result === undefined) throw new PrintfulApiError(errorMessage(payload.error), response.status, payload.code ?? null);
         return payload.result;
     }
     async function post<T>(path: string, body: unknown): Promise<T> {
@@ -29,8 +40,8 @@ export function createPrintfulClient(options: PrintfulClientOptions = {}) {
             method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             body: JSON.stringify(body), cache: 'no-store',
         });
-        const payload = await response.json() as { code?: number; result?: T; error?: string };
-        if (!response.ok || payload.result === undefined) throw new PrintfulApiError(payload.error ?? 'Printful request failed.', response.status, payload.code ?? null);
+        const payload = await response.json() as { code?: number; result?: T; error?: unknown };
+        if (!response.ok || payload.result === undefined) throw new PrintfulApiError(errorMessage(payload.error), response.status, payload.code ?? null);
         return payload.result;
     }
 
@@ -49,7 +60,11 @@ export function createPrintfulClient(options: PrintfulClientOptions = {}) {
         getTemplates: (productId: number, technique?: string) => get<PrintfulTemplateInfo>(`/mockup-generator/templates/${productId}${technique ? `?technique=${encodeURIComponent(technique)}` : ''}`),
         getVariantPrices: (variantId: number, currency?: string) => get<PrintfulVariantPrice>(`/v2/catalog-variants/${variantId}/prices${currency ? `?currency=${encodeURIComponent(currency)}` : ''}`),
         calculateShippingRates: (request: PrintfulShippingRequest) => post<PrintfulShippingRate[]>('/shipping/rates', request),
-        createMockupTask: (productId: number, request: PrintfulMockupTaskRequest) => post<PrintfulMockupTask>(`/mockup-generator/create-task/${productId}`, request),
+        createMockupTask: (productId: number, request: PrintfulMockupTaskRequest) => post<PrintfulMockupTask>(`/mockup-generator/create-task/${productId}`, {
+            ...request,
+            // The v1 mockup API uses placement and image_url, not order-file keys.
+            files: request.files.map(file => ({ placement: file.type, image_url: file.url })),
+        }),
         getMockupTask: (taskKey: string) => get<PrintfulMockupTask>(`/mockup-generator/task?task_key=${encodeURIComponent(taskKey)}`),
         getCountries: () => get<PrintfulCountry[]>('/countries'),
     };

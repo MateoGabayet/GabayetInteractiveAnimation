@@ -60,3 +60,16 @@ test('development retail pricing is deterministic and configurable without expos
     const client = createPrintfulClient({ token: 'test-token', fetchImpl: fakeFetch({ code: 200, result: { id: 1414 } }, []) });
     await assert.rejects(client.getCatalogProduct(1414), /Unexpected Printful product response/);
 });
+
+
+test('mockup task sends the documented placement and image_url keys', async () => {
+    const requests = [];
+    const client = createPrintfulClient({ token: 'test-token', fetchImpl: fakeFetch({ code: 200, result: { task_key: 'gt-123', status: 'pending' } }, requests) });
+    await client.createMockupTask(1414, { variant_ids: [33939], format: 'png', width: 1200, files: [{ type: 'front', url: 'https://preview.example/front.png' }] });
+    assert.deepEqual(JSON.parse(requests[0].init.body).files, [{ placement: 'front', image_url: 'https://preview.example/front.png' }]);
+});
+
+test('structured Printful errors retain useful messages without signed URLs or tokens', async () => {
+    const client = createPrintfulClient({ token: 'test-token', fetchImpl: async () => new Response(JSON.stringify({ code: 400, error: { reason: 'Invalid file at https://preview.example/front.png?token=private test-token' } }), { status: 400 }) });
+    await assert.rejects(client.getStores(), error => error instanceof PrintfulApiError && error.status === 400 && error.message.includes('Invalid file') && !error.message.includes('private') && !error.message.includes('test-token'));
+});

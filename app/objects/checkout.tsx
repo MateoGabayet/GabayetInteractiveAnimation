@@ -145,13 +145,14 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
             if (!response.ok || !result.task) throw Error(result.error ?? 'Manufacturer preview could not be started.');
             let task = result.task;
             for (let attempt = 0; attempt < 20 && task.status === 'pending'; attempt += 1) {
-                await new Promise(resolve => window.setTimeout(resolve, 1500));
+                // Printful recommends waiting at least ten seconds before the first poll.
+                await new Promise(resolve => window.setTimeout(resolve, attempt === 0 ? 10000 : 5000));
                 const taskResponse = await fetch(`/api/objects/checkout/mockup?taskKey=${encodeURIComponent(task.task_key)}`, { cache: 'no-store' });
                 const next = await taskResponse.json() as MockupTask & { error?: string };
                 if (!taskResponse.ok) throw Error(next.error ?? 'Manufacturer preview status could not be read.');
                 task = next;
             }
-            if (task.status === 'failed') throw Error(task.error ?? 'Printful could not generate this preview.');
+            if (task.status === 'failed') throw Error(typeof task.error === 'string' ? task.error : 'Printful could not generate this preview.');
             if (task.status !== 'completed') throw Error('Printful preview is still processing. Please try again shortly.');
             setPreviewTask(task);
         } catch (previewFailure) {
