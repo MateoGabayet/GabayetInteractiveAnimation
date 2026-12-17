@@ -38,7 +38,13 @@ export function createPrintfulClient(options: PrintfulClientOptions = {}) {
         get,
         getStores: () => get<PrintfulStore[]>('/stores'),
         getCatalogProducts: (search?: string) => get<PrintfulCatalogProduct[]>(search ? `/products?search=${encodeURIComponent(search)}` : '/products'),
-        getCatalogProduct: (productId: number) => get<PrintfulCatalogProduct>(`/products/${productId}`),
+        getCatalogProduct: async (productId: number): Promise<PrintfulCatalogProduct> => {
+            const result = await get<{ product: PrintfulCatalogProduct; variants: PrintfulCatalogVariant[] }>(`/products/${productId}`);
+            if (result?.product?.id !== productId || !Array.isArray(result.variants)) {
+                throw new Error('Unexpected Printful product response.');
+            }
+            return { ...result.product, variants: result.variants };
+        },
         getPrintfiles: (productId: number, technique?: string) => get<PrintfulPrintfileInfo>(`/mockup-generator/printfiles/${productId}${technique ? `?technique=${encodeURIComponent(technique)}` : ''}`),
         getTemplates: (productId: number, technique?: string) => get<PrintfulTemplateInfo>(`/mockup-generator/templates/${productId}${technique ? `?technique=${encodeURIComponent(technique)}` : ''}`),
         getVariantPrices: (variantId: number, currency?: string) => get<PrintfulVariantPrice>(`/v2/catalog-variants/${variantId}/prices${currency ? `?currency=${encodeURIComponent(currency)}` : ''}`),

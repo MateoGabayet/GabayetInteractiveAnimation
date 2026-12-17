@@ -12,9 +12,18 @@ function fakeFetch(response, requests) {
 
 test('Printful client keeps credentials server-side and uses GET-only catalog requests', async () => {
     const requests = [];
-    const client = createPrintfulClient({ token: 'test-token', fetchImpl: fakeFetch({ code: 200, result: [{ id: 1, name: 'Gabayet Objects' }] }, requests) });
+    const client = createPrintfulClient({ token: 'test-token', fetchImpl: async (url, init) => {
+        const path = new URL(url).pathname;
+        const result = path === '/products/733'
+            ? { product: { id: 733, title: 'Premium T-shirt' }, variants: [{ id: 18773, size: 'M', color: 'Black', price: '325.00' }] }
+            : [{ id: 1, name: 'Gabayet Objects' }];
+        return fakeFetch({ code: 200, result }, requests)(url, init);
+    } });
     const stores = await client.getStores();
-    await client.getCatalogProduct(733);
+    const product = await client.getCatalogProduct(733);
+    assert.equal(product.id, 733);
+    assert.equal(product.title, 'Premium T-shirt');
+    assert.equal(product.variants[0].id, 18773);
     await client.getPrintfiles(1414, 'direct-to-fabric');
     await client.getTemplates(1414);
     assert.equal(stores[0].name, 'Gabayet Objects');
@@ -45,4 +54,9 @@ test('development retail pricing is deterministic and configurable without expos
     assert.equal(calculateRetailPrice('325.00', 3000), '422.50');
     assert.equal(calculateRetailPrice('505.00', 2500), '631.25');
     assert.throws(() => parseRetailMarkupBps('-1'), /Invalid retail pricing/);
+});
+
+ test('catalog product rejects a malformed or mismatched response', async () => {
+    const client = createPrintfulClient({ token: 'test-token', fetchImpl: fakeFetch({ code: 200, result: { id: 1414 } }, []) });
+    await assert.rejects(client.getCatalogProduct(1414), /Unexpected Printful product response/);
 });

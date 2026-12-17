@@ -48,7 +48,9 @@ function normalizeProduct(product: PrintfulCatalogProduct): CheckoutProduct {
 export async function getCheckoutCatalog() {
     const client = createPrintfulClient();
     const products = await Promise.all(CHECKOUT_PRODUCTS.map(productId => client.getCatalogProduct(productId)));
-    return { currency: CATALOG_CURRENCY, products: products.map(normalizeProduct) };
+    const normalized = products.map(normalizeProduct);
+    if (normalized.some(product => !product.variants.length)) throw Error('No priced Printful variants returned.');
+    return { currency: CATALOG_CURRENCY, products: normalized };
 }
 
 export type ShippingDestination = { countryCode: string; stateCode?: string; city: string; postalCode: string };
@@ -56,7 +58,7 @@ export type ShippingDestination = { countryCode: string; stateCode?: string; cit
 function validateDestination(destination: ShippingDestination) {
     if (!/^[A-Z]{2}$/.test(destination.countryCode) || !destination.city || destination.city.length > 80
         || !destination.postalCode || destination.postalCode.length > 20
-        || (destination.stateCode !== undefined && !/^[A-Z0-9-]{1,8}$/.test(destination.stateCode))) {
+        || (destination.stateCode && !/^[A-Z0-9-]{1,8}$/.test(destination.stateCode))) {
         throw Error('Enter a valid delivery destination.');
     }
 }
