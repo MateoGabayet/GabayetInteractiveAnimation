@@ -206,6 +206,7 @@
 .checkoutLayout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 22px; margin-top: 18px; }
 .checkoutOptions, .orderReview { display: grid; align-content: start; gap: 12px; }
 .checkoutTwoColumn { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.checkoutThreeColumn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .variantMeta, .checkoutError { margin: 0; padding: 10px; border: 1px solid var(--object-line); font-size: 12px; line-height: 1.5; }
 .checkoutError { color: #8e211b; border-color: #c98b82; background: #fff0ec; }
 .checkoutWarning { margin: 0; padding: 10px; border: 1px solid #b87b25; background: #fff3d8; font-size: 12px; line-height: 1.5; }
@@ -417,6 +418,15 @@
 .orderReview h3 { font-size: 23px; }
 .checkoutPreviewRow { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: center; gap: 12px; }
 .checkoutPreviewRow .thumbnail { width: 100%; max-width: min(190px, 25dvh); }
+.checkoutGarmentPreview { min-width: 0; display: grid; gap: 5px; }
+.checkoutGarmentPreview .model { padding: 0; min-width: 0; }
+.checkoutGarmentPreview .modelViewport { width: min(100%, 230px); height: clamp(140px, 22dvh, 210px); aspect-ratio: auto; margin: 0 auto; }
+.checkoutPreviewToolbar { display: flex; justify-content: center; gap: 5px; }
+.checkoutPreviewToolbar button { padding: 4px 9px; font-size: 11px; }
+.checkoutPreviewToolbar button[aria-pressed="true"] { background: var(--object-ink); color: var(--object-paper); }
+.checkoutModal .sizeGuide table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
+.checkoutModal .sizeGuide th, .checkoutModal .sizeGuide td { padding: 3px 5px; border-bottom: 1px solid var(--object-line); text-align: left; }
+.checkoutModal .sizeGuide a { display: inline-block; margin-top: 8px; text-decoration: underline; }
 .checkoutPreviewNotes { display: grid; gap: 8px; }
 .checkoutPreviewNotes .note { margin: 0; text-align: left; }
 .checkoutModal .checkoutWarning { font-size: 12px; padding: 8px; line-height: 1.4; }
@@ -432,6 +442,7 @@
     .checkoutModal { max-height: calc(100dvh - 16px); padding: 14px; }
     .checkoutLayout { gap: 12px; }
     .orderReview { padding: 12px 0 0; }
+    .checkoutThreeColumn { grid-template-columns: 1fr; }
 }
 @media (max-width: 400px) {
     .checkoutPreviewRow { grid-template-columns: 1fr; }

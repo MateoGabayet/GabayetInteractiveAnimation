@@ -1,23 +1,19 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
 import { getCoverage } from './design';
 import type { Draft } from './design';
-import SavedDesignThumbnail from './saved-design-thumbnail';
+import { validateCheckoutDestination, type CheckoutCountry } from '../../lib/checkout-destination';
 import styles from './studio.module.css';
 
+const GarmentPreview = dynamic(() => import('./garment-preview'), { ssr: false, loading: () => <p role="status">Loading garment preview…</p> });
+
 type Variant = { id: number; name: string; size: string; color: string; colorCode: string | null; manufacturingPrice: string; retailPrice: string; currency: string; availabilityRegions: string[] };
-type Product = { id: number; title: string; brand: string | null; model: string | null; variants: Variant[] };
+type Product = { id: number; title: string; brand: string | null; model: string | null; variants: Variant[]; sizeChart: { measurements: Array<{ size: string; chestWidthCm: number; bodyLengthCm: number }>; source: string; note: string } | null };
 type Catalog = { currency: string; products: Product[] };
 type Rate = { id: string; name: string; rate: string; currency: string; minDeliveryDays?: number; maxDeliveryDays?: number };
 type Destination = { countryCode: string; city: string; postalCode: string; stateCode: string };
-
-const DESTINATIONS: Record<string, Destination> = {
-    mx: { countryCode: 'MX', city: 'Mexico City', postalCode: '06000', stateCode: 'CMX' },
-    us: { countryCode: 'US', city: 'New York', postalCode: '10001', stateCode: 'NY' },
-    fr: { countryCode: 'FR', city: 'Paris', postalCode: '75001', stateCode: '' },
-    de: { countryCode: 'DE', city: 'Berlin', postalCode: '10115', stateCode: '' },
-};
 
 function money(amount: string | number, currency: string) {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(amount));
@@ -29,8 +25,9 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
     const productId = allOver ? 1414 : 733;
     const [size, setSize] = useState('');
     const [color, setColor] = useState('');
-    const [destinationKey, setDestinationKey] = useState('mx');
-    const [destination, setDestination] = useState(DESTINATIONS.mx);
+    const [countries, setCountries] = useState<CheckoutCountry[]>([]);
+    const [destination, setDestination] = useState<Destination>({ countryCode: 'MX', city: '', postalCode: '', stateCode: '' });
+    const [previewSide, setPreviewSide] = useState<'front' | 'back'>(draft.side === 'back' ? 'back' : 'front');
     const [rates, setRates] = useState<Rate[]>([]);
     const [selectedRateId, setSelectedRateId] = useState('');
     const [consent, setConsent] = useState(false);
@@ -52,6 +49,16 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
         return () => { current = false; };
     }, [catalogAttempt]);
 
+    useEffect(() => {
+        let current = true;
+        fetch('/api/objects/checkout/countries', { cache: 'no-store' }).then(async response => {
+            const result = await response.json();
+            if (!response.ok) throw Error(result.error);
+            if (current) setCountries(result.countries ?? []);
+        }).catch(error => { if (current) setError(error instanceof Error ? error.message : 'Delivery countries unavailable.'); });
+        return () => { current = false; };
+    }, []);
+
     const product = catalog?.products.find(entry => entry.id === productId);
     const sizes = useMemo(() => [...new Set(product?.variants.map(variant => variant.size) ?? [])], [product]);
     const colors = useMemo(() => [...new Set(product?.variants.filter(variant => variant.size === size).map(variant => variant.color) ?? [])], [product, size]);
@@ -59,6 +66,8 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
     const currency = catalog?.currency ?? variant?.currency ?? 'MXN';
     const selectedRate = rates.find(rate => rate.id === selectedRateId) ?? rates[0];
     const total = variant && selectedRate ? Number(variant.retailPrice) + Number(selectedRate.rate) : null;
+    const selectedCountry = countries.find(country => country.code === destination.countryCode);
+    const destinationError = validateCheckoutDestination(destination, selectedCountry);
     useEffect(() => {
         const preferred = product?.variants.find(entry => entry.size === 'M' && (allOver || entry.color.toLowerCase() === 'black'))
             ?? product?.variants.find(entry => entry.size === 'M') ?? product?.variants[0];
@@ -78,7 +87,11 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
     }, [product, size, color]);
 
     useEffect(() => {
-        if (!variant) return;
+        if (!variant || destinationError) {
+            setRates([]);
+            setShippingLoading(false);
+            return;
+        }
         const controller = new AbortController();
         setShippingLoading(true);
         setError('');
@@ -97,11 +110,10 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
         }).catch(error => { if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Shipping unavailable.'); })
             .finally(() => { if (!controller.signal.aborted) setShippingLoading(false); });
         return () => controller.abort();
-    }, [productId, variant?.id, destination]);
+    }, [productId, variant?.id, destination, destinationError]);
 
-    function changeDestination(key: string) {
-        setDestinationKey(key);
-        setDestination({ ...DESTINATIONS[key] });
+    function changeCountry(countryCode: string) {
+        setDestination(previous => ({ ...previous, countryCode, stateCode: '' }));
         setError('');
     }
 
@@ -125,12 +137,14 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
                         <label>Size<select value={size} onChange={event => setSize(event.target.value)}>{sizes.map(option => <option key={option}>{option}</option>)}</select></label>
                         <label>Colour<select value={color} onChange={event => setColor(event.target.value)}>{colors.map(option => <option key={option}>{option}</option>)}</select></label>
                     </div>
-                    <details className={styles.sizeGuide}><summary>Size guide</summary><p>Choose the size and colour labels currently available for this product. For a reliable fit, compare the selected size with a favourite T-shirt; product-specific garment measurements will be added when the manufacturer chart is connected.</p><p>Available sizes: {sizes.join(', ') || 'Loading…'}</p></details>
-                    <label>Delivery destination<select value={destinationKey} onChange={event => changeDestination(event.target.value)}><option value="mx">Mexico City, Mexico</option><option value="us">New York, United States</option><option value="fr">Paris, France</option><option value="de">Berlin, Germany</option></select></label>
-                    <div className={styles.checkoutTwoColumn}>
+                    <details className={styles.sizeGuide}><summary>Size guide</summary>{product?.sizeChart ? <><p>{product.sizeChart.note}</p><table><thead><tr><th>Size</th><th>Chest width</th><th>Body length</th></tr></thead><tbody>{product.sizeChart.measurements.filter(measurement => sizes.includes(measurement.size)).map(measurement => <tr key={measurement.size}><th>{measurement.size}</th><td>{measurement.chestWidthCm} cm / {(measurement.chestWidthCm / 2.54).toFixed(1)} in</td><td>{measurement.bodyLengthCm} cm / {(measurement.bodyLengthCm / 2.54).toFixed(1)} in</td></tr>)}</tbody></table><a href={product.sizeChart.source} target="_blank" rel="noreferrer">Manufacturer size chart</a></> : <p>Manufacturer measurements are not available for this product.</p>}</details>
+                    <label>Country<select value={destination.countryCode} onChange={event => changeCountry(event.target.value)}><option value="">Choose a country</option>{countries.map(country => <option key={country.code} value={country.code}>{country.name}</option>)}</select></label>
+                    <div className={styles.checkoutThreeColumn}>
                         <label>City<input value={destination.city} onChange={event => setDestination(previous => ({ ...previous, city: event.target.value }))} /></label>
+                        <label>{selectedCountry?.states.length ? 'State / province' : 'State / province (optional)'}<input value={destination.stateCode} onChange={event => setDestination(previous => ({ ...previous, stateCode: event.target.value }))} /></label>
                         <label>Postal code<input value={destination.postalCode} onChange={event => setDestination(previous => ({ ...previous, postalCode: event.target.value }))} /></label>
                     </div>
+                    {destinationError && <p className={styles.checkoutError} role="alert">{destinationError}</p>}
                     {shippingLoading && <p role="status">Requesting a live shipping quotation…</p>}
                     {!shippingLoading && rates.length > 0 && <fieldset className={styles.rateList}><legend>Delivery options</legend>{rates.map(rate => <label key={rate.id}><input type="radio" name="shipping-rate" checked={selectedRate?.id === rate.id} onChange={() => setSelectedRateId(rate.id)} /><span>{rate.name}<small>{rate.minDeliveryDays && rate.maxDeliveryDays ? `${rate.minDeliveryDays}–${rate.maxDeliveryDays} days` : 'Estimated delivery'} · {money(rate.rate, rate.currency)}</small></span></label>)}</fieldset>}
                     {!shippingLoading && !rates.length && variant && <p className={styles.note}>No delivery option is currently returned for this destination.</p>}
@@ -138,7 +152,10 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
                 <section className={styles.orderReview} aria-label="Order review">
                     <h3>Your composition</h3>
                     <div className={styles.checkoutPreviewRow}>
-                        <SavedDesignThumbnail draft={draft} />
+                        <div className={styles.checkoutGarmentPreview} aria-label="Garment composition preview">
+                            <div className={styles.checkoutPreviewToolbar} role="group" aria-label="Garment view"><button type="button" aria-pressed={previewSide === 'front'} onClick={() => setPreviewSide('front')}>Front</button><button type="button" aria-pressed={previewSide === 'back'} onClick={() => setPreviewSide('back')}>Back</button></div>
+                            <GarmentPreview compact draft={{ ...draft, side: previewSide }} selected={undefined} onSelect={() => undefined} onChange={() => undefined} onSide={setPreviewSide} />
+                        </div>
                         <div className={styles.checkoutPreviewNotes}>
                             <p className={styles.note}>Your composition stays private in this local review.</p>
                             {allOver && <p className={styles.checkoutWarning}>All-over printing is pending physical sample approval. Production remains disabled.</p>}
@@ -150,7 +167,7 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
                         <div className={styles.total}><dt>Estimated total</dt><dd>{total === null ? '—' : money(total, currency)}</dd></div>
                     </dl>
                     <label className={styles.consent}><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
-                        I would like to be asked for consent to publish this purchased composition in the Collective Archive.</label>
+                        Ask me before publishing this composition to the Collective Archive.</label>
                     <button className={styles.primary} disabled>Continue to checkout (disabled in development)</button>
                     <p className={styles.note}>Publication requires explicit consent and a verified purchase. Neither is recorded in this test.</p>
                 </section>

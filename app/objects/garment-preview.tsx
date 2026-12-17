@@ -30,6 +30,7 @@ type Props = {
     onSelect: (id: string | undefined) => void;
     onChange: (id: string, changes: Partial<Layer>) => void;
     onSide: (side: Side) => void;
+    compact?: boolean;
 };
 type Surface = {
     side: Side; mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
@@ -93,7 +94,7 @@ function drawTailoring(context: CanvasRenderingContext2D, draft: Draft, side: Si
 }
 
 export default function GarmentPreview(props: Props) {
-    const { draft, selected } = props;
+    const { draft, selected, compact = false } = props;
     const latest = useRef(props);
     latest.current = props;
     const container = useRef<HTMLDivElement>(null);
@@ -413,24 +414,24 @@ export default function GarmentPreview(props: Props) {
         <div className={styles.model}>
             <div ref={container} className={styles.modelViewport} hidden={!!failure} />
             {failure ? <p role="status">{failure}</p> : <>
-                <div className={styles.actions} role="group" aria-label="3D editing">
+                {!compact && <div className={styles.actions} role="group" aria-label="3D editing">
                     <button aria-pressed={editing} onClick={() => { editMode.current = true; setEditing(true); }}>Edit design</button>
                     <button aria-pressed={!editing} onClick={() => { editMode.current = false; setEditing(false); }}>Rotate object</button>
                     <button onClick={() => {
                         if (getCoverage(draft, draft.product, draft.side) === 'all-over') controller.current?.turn(Math.PI);
                         else latest.current.onSide(draft.side === 'front' ? 'back' : 'front');
                     }}>Flip object</button>
-                </div>
-                <div className={styles.actions} role="group" aria-label="3D controls">
+                </div>}
+                {!compact && <div className={styles.actions} role="group" aria-label="3D controls">
                     <button onClick={() => controller.current?.turn(-Math.PI / 4)}>Rotate left</button>
                     <button onClick={() => controller.current?.turn(Math.PI / 4)}>Rotate right</button>
-                </div>
-                <p className={styles.note}>{editing ? 'Drag a design to move it. Drag empty space to rotate.' : 'Drag to rotate. Fabric reacts and settles after each turn.'}</p>
-                <p className={styles.note}>{['shirt', 'hoodie', 'pants'].includes(draft.product)
+                </div>}
+                {!compact && <p className={styles.note}>{editing ? 'Drag a design to move it. Drag empty space to rotate.' : 'Drag to rotate. Fabric reacts and settles after each turn.'}</p>}
+                {!compact && <p className={styles.note}>{['shirt', 'hoodie', 'pants'].includes(draft.product)
                     ? 'Supplied garment reference · Neutral fabric · Limited cloth response while body fit is tuned'
-                    : 'Procedural model · Fit and material remain illustrative'}</p>
+                    : 'Procedural model · Fit and material remain illustrative'}</p>}
                 {artworkError && <p role="status">Some stencils could not load in 3D.</p>}
-            </>}
+                </>}
         </div>
     );
 }

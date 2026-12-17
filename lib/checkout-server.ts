@@ -1,6 +1,8 @@
 import 'server-only';
 import { createPrintfulClient, type PrintfulCatalogProduct, type PrintfulShippingRate } from './printful-server';
 import { calculateRetailPrice, parseRetailMarkupBps } from './checkout-pricing';
+import { normalizeCountries, validateCheckoutDestination, type CheckoutCountry } from './checkout-destination';
+import { sizeChartForProduct } from './checkout-size-charts';
 
 const CHECKOUT_PRODUCTS = [733, 1414] as const;
 const CATALOG_CURRENCY = process.env.PRINTFUL_CATALOG_CURRENCY || 'MXN';
@@ -17,7 +19,7 @@ export type CheckoutVariant = {
     availabilityRegions: string[];
 };
 
-export type CheckoutProduct = { id: number; title: string; brand: string | null; model: string | null; variants: CheckoutVariant[] };
+export type CheckoutProduct = { id: number; title: string; brand: string | null; model: string | null; variants: CheckoutVariant[]; sizeChart: ReturnType<typeof sizeChartForProduct> };
 
 function availabilityRegions(variant: NonNullable<PrintfulCatalogProduct['variants']>[number]) {
     if (variant.availability_regions) return Object.keys(variant.availability_regions).filter(region => variant.availability_regions?.[region] !== 'discontinued');
@@ -31,6 +33,7 @@ function normalizeProduct(product: PrintfulCatalogProduct): CheckoutProduct {
         title: product.title,
         brand: product.brand ?? null,
         model: product.model ?? null,
+        sizeChart: sizeChartForProduct(product.id),
         variants: (product.variants ?? []).filter(variant => Number.isInteger(variant.id) && variant.price !== undefined).map(variant => ({
             id: variant.id,
             name: variant.name,
@@ -53,18 +56,21 @@ export async function getCheckoutCatalog() {
     return { currency: CATALOG_CURRENCY, products: normalized };
 }
 
+export async function getCheckoutCountries(): Promise<CheckoutCountry[]> {
+    return normalizeCountries(await createPrintfulClient().getCountries());
+}
+
 export type ShippingDestination = { countryCode: string; stateCode?: string; city: string; postalCode: string };
 
-function validateDestination(destination: ShippingDestination) {
-    if (!/^[A-Z]{2}$/.test(destination.countryCode) || !destination.city || destination.city.length > 80
-        || !destination.postalCode || destination.postalCode.length > 20
-        || (destination.stateCode && !/^[A-Z0-9-]{1,8}$/.test(destination.stateCode))) {
-        throw Error('Enter a valid delivery destination.');
-    }
+async function validateDestination(destination: ShippingDestination) {
+    const countries = await getCheckoutCountries();
+    const country = countries.find(entry => entry.code === destination.countryCode);
+    const error = validateCheckoutDestination(destination, country);
+    if (error) throw Error(error);
 }
 
 export async function getShippingQuote(productId: number, variantId: number, destination: ShippingDestination): Promise<PrintfulShippingRate[]> {
-    validateDestination(destination);
+    await validateDestination(destination);
     const catalog = await getCheckoutCatalog();
     const product = catalog.products.find(entry => entry.id === productId);
     if (!product || !product.variants.some(variant => variant.id === variantId)) throw Error('Select an available T-shirt variant.');
