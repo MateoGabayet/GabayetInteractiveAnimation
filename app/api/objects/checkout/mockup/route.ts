@@ -20,6 +20,7 @@ export async function POST(request: Request) {
         const productId = Number(form.get('productId'));
         const variantId = Number(form.get('variantId'));
         const authorized = form.get('authorized') === 'true';
+        if (!authorized) return Response.json({ error: 'Explicit artwork authorization is required.' }, { status: 403 });
         const placementValues = form.getAll('placements');
         const placements = placementValues.length === 1 && typeof placementValues[0] === 'string'
             ? JSON.parse(placementValues[0]) as unknown
