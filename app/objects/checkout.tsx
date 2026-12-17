@@ -105,12 +105,16 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
         setError('');
     }
 
-    return <div className={styles.modalBackdrop} role="presentation">
+    return <div className={`${styles.modalBackdrop} ${styles.checkoutBackdrop}`} role="presentation">
         <section className={styles.checkoutModal} role="dialog" aria-modal="true" aria-labelledby="checkout-heading">
-            <button className={styles.modalClose} aria-label="Close order review" onClick={onClose}>×</button>
-            <span className={styles.eyebrow}>Development checkout · no payment or order submitted</span>
-            <h2 id="checkout-heading">Order this T-shirt</h2>
-            <p className={styles.note}>Choose a live Printful variant and destination to review an estimated retail price. This prototype does not collect payment or create a manufacturing order.</p>
+            <header className={styles.checkoutHeader}>
+                <div>
+                    <span className={styles.eyebrow}>Development checkout · no payment or order submitted</span>
+                    <h2 id="checkout-heading">Order this T-shirt</h2>
+                    <p className={styles.note}>Select your size and delivery destination to review your estimated total.</p>
+                </div>
+                <button type="button" className={styles.checkoutClose} aria-label="Close order review" onClick={onClose}>×</button>
+            </header>
             {loading && <p role="status">Loading current Printful variants…</p>}
             {error && <p className={styles.checkoutError} role="alert">{error}</p>}
             {!loading && !catalog && <button type="button" onClick={() => setCatalogAttempt(attempt => attempt + 1)}>Retry product catalog</button>}
@@ -121,7 +125,6 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
                         <label>Size<select value={size} onChange={event => setSize(event.target.value)}>{sizes.map(option => <option key={option}>{option}</option>)}</select></label>
                         <label>Colour<select value={color} onChange={event => setColor(event.target.value)}>{colors.map(option => <option key={option}>{option}</option>)}</select></label>
                     </div>
-                    {variant && <p className={styles.variantMeta}>{variant.name}</p>}
                     <details className={styles.sizeGuide}><summary>Size guide</summary><p>Choose the size and colour labels currently available for this product. For a reliable fit, compare the selected size with a favourite T-shirt; product-specific garment measurements will be added when the manufacturer chart is connected.</p><p>Available sizes: {sizes.join(', ') || 'Loading…'}</p></details>
                     <label>Delivery destination<select value={destinationKey} onChange={event => changeDestination(event.target.value)}><option value="mx">Mexico City, Mexico</option><option value="us">New York, United States</option><option value="fr">Paris, France</option><option value="de">Berlin, Germany</option></select></label>
                     <div className={styles.checkoutTwoColumn}>
@@ -134,9 +137,13 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
                 </section>
                 <section className={styles.orderReview} aria-label="Order review">
                     <h3>Your composition</h3>
-                    <SavedDesignThumbnail draft={draft} />
-                    <p className={styles.note}>Your private composition is used for this local review only.</p>
-                    {allOver && <p className={styles.checkoutWarning}>All-over manufacturing remains non-certified pending physical sample validation. This checkout prototype does not approve production.</p>}
+                    <div className={styles.checkoutPreviewRow}>
+                        <SavedDesignThumbnail draft={draft} />
+                        <div className={styles.checkoutPreviewNotes}>
+                            <p className={styles.note}>Your composition stays private in this local review.</p>
+                            {allOver && <p className={styles.checkoutWarning}>All-over printing is pending physical sample approval. Production remains disabled.</p>}
+                        </div>
+                    </div>
                     <dl className={styles.priceList}>
                         <div><dt>Estimated retail price</dt><dd>{variant ? money(variant.retailPrice, variant.currency) : '—'}</dd></div>
                         <div><dt>Delivery</dt><dd>{selectedRate ? money(selectedRate.rate, selectedRate.currency) : '—'}</dd></div>
@@ -145,7 +152,7 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
                     <label className={styles.consent}><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
                         I would like to be asked for consent to publish this purchased composition in the Collective Archive.</label>
                     <button className={styles.primary} disabled>Continue to checkout (disabled in development)</button>
-                    <p className={styles.note}>Archive publication will require explicit consent and a verified purchase; this development screen does not record either.</p>
+                    <p className={styles.note}>Publication requires explicit consent and a verified purchase. Neither is recorded in this test.</p>
                 </section>
             </div>}
         </section>

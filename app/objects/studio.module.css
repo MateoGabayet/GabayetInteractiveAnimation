@@ -395,3 +395,45 @@
 .manufacturingModal .garmentComparison > div { min-height: 0; }
 @media (max-width: 850px) { .manufacturingGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .manufacturingGrid { grid-template-columns: 1fr; } }
+
+
+/* Compact checkout: fit the normal desktop review in one viewport. Keep
+   overflow available for small displays, large text and expanded guides. */
+.checkoutBackdrop { padding: 16px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.checkoutModal { box-sizing: border-box; min-width: 0; min-height: 0; width: min(1320px, 100%); max-height: calc(100dvh - 32px); padding: 18px 22px; overflow: auto; overscroll-behavior: contain; }
+.checkoutHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--object-line); }
+.checkoutHeader h2 { font-size: clamp(25px, 2.5vw, 34px); line-height: 1.1; margin: 3px 0 4px; }
+.checkoutHeader .note { text-align: left; margin: 0; }
+.shell .checkoutClose { flex: none; align-self: flex-start; font-size: 24px; line-height: 1; min-width: 36px; min-height: 36px; padding: 4px 8px; }
+.checkoutLayout { margin-top: 12px; gap: 18px; }
+.checkoutOptions, .orderReview { min-width: 0; gap: 8px; }
+.checkoutModal label { gap: 4px; }
+.checkoutModal select, .checkoutModal input:not([type="checkbox"]):not([type="radio"]) { box-sizing: border-box; min-width: 0; padding: 8px; min-height: 34px; }
+.checkoutModal .sizeGuide { padding: 7px 0; }
+.checkoutModal .rateList { min-width: 0; margin: 0; padding: 8px 10px; gap: 6px; }
+.checkoutModal .rateList label { gap: 8px; }
+.checkoutModal .rateList small { margin-top: 2px; }
+.orderReview { padding-left: 18px; }
+.orderReview h3 { font-size: 23px; }
+.checkoutPreviewRow { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: center; gap: 12px; }
+.checkoutPreviewRow .thumbnail { width: 100%; max-width: min(190px, 25dvh); }
+.checkoutPreviewNotes { display: grid; gap: 8px; }
+.checkoutPreviewNotes .note { margin: 0; text-align: left; }
+.checkoutModal .checkoutWarning { font-size: 12px; padding: 8px; line-height: 1.4; }
+.checkoutModal .priceList { padding-block: 5px; }
+.checkoutModal .priceList div { padding: 4px 0; }
+.checkoutModal .priceList .total { padding-top: 7px; margin-top: 3px; }
+.checkoutModal label.consent { display: flex; align-items: flex-start; gap: 9px; margin: 6px 0; line-height: 1.4; }
+.checkoutModal label.consent input { margin: 0; width: 18px; height: 18px; }
+.checkoutModal .orderReview > .note { text-align: left; margin: 0; }
+.checkoutModal .primary { min-height: 36px; }
+@media (max-width: 760px) {
+    .checkoutBackdrop { padding: 8px; }
+    .checkoutModal { max-height: calc(100dvh - 16px); padding: 14px; }
+    .checkoutLayout { gap: 12px; }
+    .orderReview { padding: 12px 0 0; }
+}
+@media (max-width: 400px) {
+    .checkoutPreviewRow { grid-template-columns: 1fr; }
+    .checkoutPreviewRow .thumbnail { max-width: 150px; }
+}
