@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPrintfulClient, PrintfulApiError } from '../lib/printful-client.ts';
+import { calculateRetailPrice, parseRetailMarkupBps } from '../lib/checkout-pricing.ts';
 
 function fakeFetch(response, requests) {
     return async (url, init) => {
@@ -36,4 +37,12 @@ test('Printful client fails closed when unconfigured and sanitizes API errors', 
     assert.throws(() => createPrintfulClient({ token: '' }), /not configured/);
     const client = createPrintfulClient({ token: 'test-token', fetchImpl: async () => new Response(JSON.stringify({ code: 401, error: 'Unauthorized' }), { status: 401 }) });
     await assert.rejects(client.getStores(), error => error instanceof PrintfulApiError && error.status === 401 && !error.message.includes('test-token'));
+});
+
+test('development retail pricing is deterministic and configurable without exposing server settings', () => {
+    assert.equal(parseRetailMarkupBps(undefined), 3000);
+    assert.equal(parseRetailMarkupBps('2500'), 2500);
+    assert.equal(calculateRetailPrice('325.00', 3000), '422.50');
+    assert.equal(calculateRetailPrice('505.00', 2500), '631.25');
+    assert.throws(() => parseRetailMarkupBps('-1'), /Invalid retail pricing/);
 });

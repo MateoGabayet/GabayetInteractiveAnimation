@@ -142,6 +142,23 @@ production-ready claim or order flow is enabled.
 
 Shipping quotations use Printful's documented `/shipping/rates` POST endpoint,
 but the integration never creates orders or sends payment-related requests.
+
+## Development checkout
+
+Objects now includes an `Order this T-shirt` review flow. The server reads the
+current catalog for products `733` and `1414`, exposes only available variant
+metadata and manufacturing prices, calculates a configurable retail estimate,
+and requests a live shipping quotation for the selected destination. Retail
+markup is configured with `PRINTFUL_RETAIL_MARKUP_BPS` and defaults to 30% when
+the setting is absent. The Printful token remains server-side.
+
+The checkout is intentionally development-only: it has no payment form, order
+route, fulfillment action, or commercial persistence. The optional Collective
+Archive consent is displayed for future purchase integration but is not acted
+on here. Guests retain the editor and remix flow; founder publishing and
+manufacturing inspection controls appear only after the authenticated founder
+session is verified. All-over checkout remains blocked from production approval
+until the physical sample validates the panel mapping.
 They are live, order-specific estimates and should be refreshed immediately
 before any future authorized checkout flow.
 

@@ -12,6 +12,7 @@ import { drawLayers, exportArtwork, layerBox } from './render';
 import styles from './studio.module.css';
 import SavedDesignThumbnail from './saved-design-thumbnail';
 import ManufacturingPreview from './manufacturing-preview';
+import Checkout from './checkout';
 
 const PAGE_SIZE = 8;
 const SAVED_PAGE_SIZE = 8;
@@ -75,6 +76,8 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
     const savedPageCount = Math.max(1, Math.ceil(savedDesigns.length / SAVED_PAGE_SIZE));
     const [exporting, setExporting] = useState(false);
     const [manufacturingOpen, setManufacturingOpen] = useState(false);
+    const [checkoutOpen, setCheckoutOpen] = useState(false);
+    const [founderAuthenticated, setFounderAuthenticated] = useState<boolean | null>(null);
     const [preview, setPreview] = useState({ images: new Map<string, HTMLImageElement>(), failed: false });
     const canvas = useRef<HTMLCanvasElement>(null);
     const scratch = useRef<HTMLCanvasElement>(null);
@@ -148,6 +151,14 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
         });
         return () => { current = false; };
     }, [assetKey]);
+
+    useEffect(() => {
+        let current = true;
+        fetch('/api/objects/auth', { cache: 'no-store' }).then(response => response.ok ? response.json() : null)
+            .then(result => { if (current) setFounderAuthenticated(result?.authenticated === true); })
+            .catch(() => { if (current) setFounderAuthenticated(false); });
+        return () => { current = false; };
+    }, []);
 
     useEffect(() => {
         if (!canvas.current) return;
@@ -365,12 +376,13 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                         dispatch({ type: 'redo' }); setStatus('Change restored.');
                     }}>Reverse · Redo</button>
                     <button onClick={save}>Save private design</button>
-                    <Link className={styles.publishLink} href="/objects/founder" target="_blank" rel="noopener noreferrer"
-                        title="Save a private design first, then sign in and choose it for public publication">Publish to archive ↗</Link>
+                    {founderAuthenticated && <Link className={styles.publishLink} href="/objects/founder" target="_blank" rel="noopener noreferrer"
+                        title="Choose a saved design and explicitly publish it">Publish to archive ↗</Link>}
+                    <button className={styles.orderButton} onClick={() => setCheckoutOpen(true)} disabled={!layers.length}>Order this T-shirt</button>
                     <button className={styles.primary} onClick={download} disabled={!layers.length || exporting}>
                         {exporting ? 'Exporting…' : 'Export artwork PNG'}
                     </button>
-                    <button onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Manufacturing files · inspection</button>
+                    {founderAuthenticated && <button onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Manufacturing files · inspection</button>}
                 </div>
             </header>
             <p className={styles.saveStatus} role="status">{status || (preview.failed ? 'Some stencils could not load.' : '')}</p>
@@ -545,7 +557,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
             <details className={styles.savedDesigns} open={savedOpen} onToggle={event => setSavedOpen(event.currentTarget.open)}>
                 <summary>My designs · {savedDesigns.length}</summary>
                 <p>Private drafts saved in this browser only. Nothing is published automatically.</p>
-                <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish a saved composition ↗</Link>
+                {founderAuthenticated && <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish a saved composition ↗</Link>}
                 {savedOpen && (savedDesigns.length === 0 ? <p>Save a design to keep an editable copy here.</p> : (
                     <>
                         <ol reversed start={savedDesigns.length - savedPage * SAVED_PAGE_SIZE}>
@@ -577,7 +589,8 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     ? 'PNG exports the continuous wrap. Production requires the supplier’s panel templates.'
                     : 'PNG contains transparent artwork for the current placement. Production dimensions require a supplier template.'}</p>
             </footer>
-            {manufacturingOpen && <ManufacturingPreview draft={draft} onClose={() => setManufacturingOpen(false)} />}
+            {manufacturingOpen && founderAuthenticated && <ManufacturingPreview draft={draft} onClose={() => setManufacturingOpen(false)} />}
+            {checkoutOpen && <Checkout draft={draft} onClose={() => setCheckoutOpen(false)} />}
         </main>
     );
 }
