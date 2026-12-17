@@ -585,7 +585,8 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
             <details className={styles.savedDesigns} open={savedOpen} onToggle={event => setSavedOpen(event.currentTarget.open)}>
                 <summary>My designs · {savedDesigns.length}</summary>
                 <p>Private drafts saved in this browser only. Nothing is published automatically.</p>
-                {founderAuthenticated && <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish a saved composition ↗</Link>}
+                {founderAuthenticated ? <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish a saved composition ↗</Link>
+                    : <Link className={styles.founderSignIn} href="/objects/founder" target="_blank" rel="noopener noreferrer">Founder sign-in ↗</Link>}
                 {savedOpen && (savedDesigns.length === 0 ? <p>Save a design to keep an editable copy here.</p> : (
                     <>
                         <ol reversed start={savedDesigns.length - savedPage * SAVED_PAGE_SIZE}>

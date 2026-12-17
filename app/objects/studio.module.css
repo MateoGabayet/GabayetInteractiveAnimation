@@ -437,12 +437,21 @@
 .checkoutModal label.consent input { margin: 0; width: 18px; height: 18px; }
 .checkoutModal .orderReview > .note { text-align: left; margin: 0; }
 .checkoutModal .primary { min-height: 36px; }
+.previewProductButton { width: 100%; min-height: 36px; border-color: var(--object-ink); }
+.previewProductButton:not(:disabled) { background: var(--object-ink); color: var(--object-paper); }
+.manufacturerMockups { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--object-line); font-size: 12px; }
+.manufacturerMockupGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.manufacturerMockupGrid figure { min-width: 0; margin: 0; }
+.manufacturerMockupGrid img { display: block; width: 100%; max-height: 150px; object-fit: contain; background: #eee9df; }
+.manufacturerMockupGrid figcaption { margin-top: 3px; font-size: 10px; color: #59554c; text-transform: capitalize; }
+.founderSignIn { font-size: 11px; color: #68655d; }
 @media (max-width: 760px) {
     .checkoutBackdrop { padding: 8px; }
     .checkoutModal { max-height: calc(100dvh - 16px); padding: 14px; }
     .checkoutLayout { gap: 12px; }
     .orderReview { padding: 12px 0 0; }
     .checkoutThreeColumn { grid-template-columns: 1fr; }
+    .manufacturerMockupGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 400px) {
     .checkoutPreviewRow { grid-template-columns: 1fr; }

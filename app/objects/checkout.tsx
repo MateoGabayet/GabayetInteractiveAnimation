@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { getCoverage } from './design';
 import type { Draft } from './design';
 import { validateCheckoutDestination, type CheckoutCountry } from '../../lib/checkout-destination';
+import { createManufacturingFiles } from './manufacturing';
 import styles from './studio.module.css';
 
 const GarmentPreview = dynamic(() => import('./garment-preview'), { ssr: false, loading: () => <p role="status">Loading garment preview…</p> });
@@ -14,6 +15,8 @@ type Product = { id: number; title: string; brand: string | null; model: string 
 type Catalog = { currency: string; products: Product[] };
 type Rate = { id: string; name: string; rate: string; currency: string; minDeliveryDays?: number; maxDeliveryDays?: number };
 type Destination = { countryCode: string; city: string; postalCode: string; stateCode: string };
+type Mockup = { placement: string; variant_ids: number[]; mockup_url: string };
+type MockupTask = { task_key: string; status: 'pending' | 'completed' | 'failed'; error?: string; mockups?: Mockup[] };
 
 function money(amount: string | number, currency: string) {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(amount));
@@ -31,6 +34,10 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
     const [rates, setRates] = useState<Rate[]>([]);
     const [selectedRateId, setSelectedRateId] = useState('');
     const [consent, setConsent] = useState(false);
+    const [previewAuthorized, setPreviewAuthorized] = useState(false);
+    const [previewBusy, setPreviewBusy] = useState(false);
+    const [previewTask, setPreviewTask] = useState<MockupTask | null>(null);
+    const [previewError, setPreviewError] = useState('');
     const [loading, setLoading] = useState(true);
     const [shippingLoading, setShippingLoading] = useState(false);
     const [error, setError] = useState('');
@@ -117,6 +124,43 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
         setError('');
     }
 
+    async function previewProduct() {
+        if (!variant || !previewAuthorized || previewBusy) return;
+        setPreviewBusy(true);
+        setPreviewError('');
+        setPreviewTask(null);
+        try {
+            const manufacturing = await createManufacturingFiles(draft);
+            if (!manufacturing.profile || manufacturing.profile.productId !== productId || manufacturing.files.length === 0) {
+                throw Error('Verified manufacturing artwork is not available for this product.');
+            }
+            const form = new FormData();
+            form.set('productId', String(productId));
+            form.set('variantId', String(variant.id));
+            form.set('authorized', 'true');
+            form.set('placements', JSON.stringify(manufacturing.files.map(file => file.placement.key)));
+            manufacturing.files.forEach(file => form.append('artwork', file.blob, `${file.placement.key}.png`));
+            const response = await fetch('/api/objects/checkout/mockup', { method: 'POST', body: form });
+            const result = await response.json() as { task?: MockupTask; error?: string };
+            if (!response.ok || !result.task) throw Error(result.error ?? 'Manufacturer preview could not be started.');
+            let task = result.task;
+            for (let attempt = 0; attempt < 20 && task.status === 'pending'; attempt += 1) {
+                await new Promise(resolve => window.setTimeout(resolve, 1500));
+                const taskResponse = await fetch(`/api/objects/checkout/mockup?taskKey=${encodeURIComponent(task.task_key)}`, { cache: 'no-store' });
+                const next = await taskResponse.json() as MockupTask & { error?: string };
+                if (!taskResponse.ok) throw Error(next.error ?? 'Manufacturer preview status could not be read.');
+                task = next;
+            }
+            if (task.status === 'failed') throw Error(task.error ?? 'Printful could not generate this preview.');
+            if (task.status !== 'completed') throw Error('Printful preview is still processing. Please try again shortly.');
+            setPreviewTask(task);
+        } catch (previewFailure) {
+            setPreviewError(previewFailure instanceof Error ? previewFailure.message : 'Manufacturer preview unavailable.');
+        } finally {
+            setPreviewBusy(false);
+        }
+    }
+
     return <div className={`${styles.modalBackdrop} ${styles.checkoutBackdrop}`} role="presentation">
         <section className={styles.checkoutModal} role="dialog" aria-modal="true" aria-labelledby="checkout-heading">
             <header className={styles.checkoutHeader}>
@@ -159,8 +203,27 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
                         <div className={styles.checkoutPreviewNotes}>
                             <p className={styles.note}>Your composition stays private in this local review.</p>
                             {allOver && <p className={styles.checkoutWarning}>All-over printing is pending physical sample approval. Production remains disabled.</p>}
+                            <label className={styles.consent}><input type="checkbox" checked={previewAuthorized} onChange={event => {
+                                setPreviewAuthorized(event.target.checked);
+                                if (!event.target.checked) { setPreviewTask(null); setPreviewError(''); }
+                            }} />
+                                I authorize a temporary upload of these manufacturing files to Printful for this preview only.</label>
+                            <button type="button" className={styles.previewProductButton} disabled={!variant || !previewAuthorized || previewBusy} onClick={previewProduct}>
+                                {previewBusy ? 'Generating Printful preview…' : 'Preview product'}
+                            </button>
+                            <p className={styles.note}>No order, payment, or commercial fulfillment is enabled. Temporary artwork is removed after the preview task completes.</p>
+                            {previewError && <p className={styles.checkoutError} role="alert">{previewError}</p>}
                         </div>
                     </div>
+                    {previewTask?.mockups?.length ? <div className={styles.manufacturerMockups} aria-label="Printful product mockups">
+                        <strong>Printful preview · selected variant</strong>
+                        <div className={styles.manufacturerMockupGrid}>
+                            {previewTask.mockups.map(mockup => <figure key={`${mockup.placement}-${mockup.mockup_url}`}>
+                                <img src={mockup.mockup_url} alt={`Printful ${mockup.placement} mockup`} />
+                                <figcaption>{mockup.placement.replaceAll('_', ' ')}</figcaption>
+                            </figure>)}
+                        </div>
+                    </div> : null}
                     <dl className={styles.priceList}>
                         <div><dt>Estimated retail price</dt><dd>{variant ? money(variant.retailPrice, variant.currency) : '—'}</dd></div>
                         <div><dt>Delivery</dt><dd>{selectedRate ? money(selectedRate.rate, selectedRate.currency) : '—'}</dd></div>
