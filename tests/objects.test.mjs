@@ -158,3 +158,20 @@ test('stencil drops preserve continuous wrap UVs and the visible garment side', 
     assert.deepEqual(validDropPoint({ side: 'back', ...surfaceCoordinates(.75, .25, [0, 0, 520, 520], true) }), { side: 'back', x: 75, y: 75 });
     assert.deepEqual(surfaceCoordinates(1.25, .5, [0, 0, 520, 520], true), { x: 25, y: 50 });
 });
+
+test('dragging layers moves the actual bottom-to-top composition, not just its display', async () => {
+    const { moveLayerToLayer } = await import('../app/objects/studio-interaction.ts');
+    const layers = [{id:'bottom'}, {id:'middle'}, {id:'top'}];
+    assert.deepEqual(moveLayerToLayer(layers, 'bottom', 'top').map(layer => layer.id), ['middle','top','bottom']);
+    assert.deepEqual(moveLayerToLayer(layers, 'top', 'bottom').map(layer => layer.id), ['top','bottom','middle']);
+    assert.equal(moveLayerToLayer(layers, 'middle', 'middle'), layers);
+    assert.equal(moveLayerToLayer(layers, 'missing', 'top'), layers);
+    assert.deepEqual(layers.map(layer => layer.id), ['bottom','middle','top']);
+});
+test('archive swipes distinguish horizontal browsing from upward stencil placement', async () => {
+    const { archiveSwipeDirection } = await import('../app/objects/studio-interaction.ts');
+    assert.equal(archiveSwipeDirection(-70, 10), 1);
+    assert.equal(archiveSwipeDirection(70, -10), -1);
+    assert.equal(archiveSwipeDirection(20, 0), 0);
+    assert.equal(archiveSwipeDirection(45, -100), 0);
+});

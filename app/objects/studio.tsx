@@ -10,6 +10,7 @@ import { LOCAL_DESIGNS_KEY, MAX_LOCAL_DESIGNS, appendLocalDesign, readLocalDesig
 import type { Area, Coverage, Draft, Layer, LocalDesign, Side } from './design';
 import { drawLayers, exportArtwork, layerBox } from './render';
 import { rectDropPoint } from './stencil-drop';
+import { archiveSwipeDirection, moveLayerToLayer } from './studio-interaction';
 import type { DropPoint, GarmentDropResolver } from './stencil-drop';
 import styles from './studio.module.css';
 import SavedDesignThumbnail from './saved-design-thumbnail';
@@ -17,6 +18,7 @@ import ManufacturingPreview from './manufacturing-preview';
 import Checkout from './checkout';
 
 const PAGE_SIZE = 8;
+const MOBILE_PAGE_SIZE = 4;
 const SAVED_PAGE_SIZE = 8;
 const EMPTY_LAYERS: Layer[] = [];
 const COLOR_NAMES = ['Chalk', 'Ink', 'Stone'];
@@ -82,7 +84,21 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
     const [selected, setSelected] = useState<string>();
     const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
     const [query, setQuery] = useState('');
-    const [page, setPage] = useState(0);
+    const [archiveOffset, setArchiveOffset] = useState(0);
+    const [phoneLayout, setPhoneLayout] = useState(false);
+    const pageSize = phoneLayout ? MOBILE_PAGE_SIZE : PAGE_SIZE;
+    useEffect(() => {
+        const media = window.matchMedia('(max-width: 560px)');
+        const sync = () => setPhoneLayout(media.matches);
+        sync();
+        media.addEventListener('change', sync);
+        return () => media.removeEventListener('change', sync);
+    }, []);
+    const [layerDragDisplay, setLayerDragDisplay] = useState<{ id: string; targetId: string } | null>(null);
+    const layerDrag = useRef<{ pointer: number; id: string; startY: number; moved: boolean } | null>(null);
+    const layerList = useRef<HTMLOListElement>(null);
+    const suppressLayerClick = useRef(false);
+    const archiveTiles = useRef<HTMLDivElement>(null);
     const [status, setStatus] = useState('');
     const [savedDesigns, setSavedDesigns] = useState<LocalDesign[]>([]);
     const [savedOpen, setSavedOpen] = useState(false);
@@ -118,7 +134,12 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
     const active = layers.find(layer => layer.id === selected);
     const assetKey = [...new Set(layers.map(layer => layer.asset))].sort().join(' ');
     const matches = archive.filter(asset => asset.name.toLowerCase().includes(query.trim().toLowerCase()));
-    const pageCount = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
+    const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
+    const page = Math.min(Math.floor(archiveOffset / pageSize), pageCount - 1);
+    function setPage(next: number) {
+        setArchiveOffset(Math.max(0, Math.min(pageCount - 1, next)) * pageSize);
+    }
+    const archiveRange = matches.length ? `${page * pageSize + 1}–${Math.min((page + 1) * pageSize, matches.length)} / ${matches.length.toLocaleString('en-US')}` : '0';
     const layerLimit = wrapped ? MAX_WRAP_LAYERS : MAX_LAYERS;
     const atLimit = layers.length >= layerLimit;
 
@@ -284,6 +305,12 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                 target.getContext('2d')?.drawImage(source, 0, 0);
             }
         }
+        const bounds = archiveTiles.current?.getBoundingClientRect();
+        const insideArchive = bounds && event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
+        if (phoneLayout && insideArchive && Math.abs(event.clientX - moving.startX) > Math.abs(event.clientY - moving.startY) * 1.3) {
+            hideStencilGhost();
+            return;
+        }
         if (ghost) {
             ghost.hidden = false;
             ghost.style.left = `${event.clientX}px`;
@@ -300,7 +327,16 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
         if (moving.moved) {
             suppressStencilClick.current = true;
             const point = resolveStencilDrop(event.clientX, event.clientY);
-            if (point) addLayer(moving.asset, { ...point, x: clamp(point.x), y: clamp(point.y) });
+            if (point) {
+                addLayer(moving.asset, { ...point, x: clamp(point.x), y: clamp(point.y) });
+                return;
+            }
+            const bounds = archiveTiles.current?.getBoundingClientRect();
+            const insideArchive = bounds && event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
+            if (phoneLayout && insideArchive) {
+                const direction = archiveSwipeDirection(event.clientX - moving.startX, event.clientY - moving.startY);
+                if (direction) setPage(page + direction);
+            }
         }
     }
 
@@ -378,6 +414,63 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
             [next[index], next[target]] = [next[target], next[index]];
             return next;
         });
+    }
+
+    function layerTarget(clientX: number, clientY: number): string | undefined {
+        const list = layerList.current;
+        if (!list) return;
+        const rect = list.getBoundingClientRect();
+        if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+        if (clientY < rect.top + 20) list.scrollTop -= 12;
+        else if (clientY > rect.bottom - 20) list.scrollTop += 12;
+        const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-layer-id]'));
+        // Prefer the nearest visible row, including the gap between rows.
+        let closest: HTMLElement | undefined;
+        let distance = Infinity;
+        for (const row of rows) {
+            const bounds = row.getBoundingClientRect();
+            if (bounds.bottom <= rect.top || bounds.top >= rect.bottom) continue;
+            const delta = Math.abs(clientY - (Math.max(bounds.top, rect.top) + Math.min(bounds.bottom, rect.bottom)) / 2);
+            if (delta < distance) { closest = row; distance = delta; }
+        }
+        return closest?.dataset.layerId;
+    }
+
+    function startLayerDrag(event: PointerEvent<HTMLButtonElement>, id: string) {
+        if (!event.isPrimary || event.button !== 0) return;
+        suppressLayerClick.current = false;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        layerDrag.current = { pointer: event.pointerId, id, startY: event.clientY, moved: false };
+    }
+
+    function moveLayerDrag(event: PointerEvent<HTMLButtonElement>) {
+        const moving = layerDrag.current;
+        if (!moving || moving.pointer !== event.pointerId) return;
+        if (!moving.moved && Math.abs(event.clientY - moving.startY) < 7) return;
+        moving.moved = true;
+        const targetId = layerTarget(event.clientX, event.clientY);
+        setLayerDragDisplay(targetId ? { id: moving.id, targetId } : null);
+    }
+
+    function finishLayerDrag(event: PointerEvent<HTMLButtonElement>) {
+        const moving = layerDrag.current;
+        if (!moving || moving.pointer !== event.pointerId) return;
+        layerDrag.current = null;
+        setLayerDragDisplay(null);
+        if (!moving.moved) return;
+        suppressLayerClick.current = true;
+        const targetId = layerTarget(event.clientX, event.clientY);
+        if (targetId && targetId !== moving.id) {
+            editLayers(previous => moveLayerToLayer(previous, moving.id, targetId));
+            setSelected(moving.id);
+        }
+    }
+
+    function cancelLayerDrag(event: PointerEvent<HTMLButtonElement>) {
+        if (layerDrag.current?.pointer !== event.pointerId) return;
+        layerDrag.current = null;
+        suppressLayerClick.current = true;
+        setLayerDragDisplay(null);
     }
 
     function point(event: PointerEvent<HTMLCanvasElement>) {
@@ -514,12 +607,19 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
             <p className={`${styles.saveStatus} ${status === 'Latest local design restored.' && !preview.failed ? styles.mobileRestoredStatus : ''}`} role="status">{status || (preview.failed ? 'Some stencils could not load.' : '')}</p>
             <div className={styles.workspace}>
                 <section className={styles.archive} aria-labelledby="archive-heading">
-                    <h2 id="archive-heading">Shape archive</h2>
+                    <div className={styles.archiveHeading}>
+                        <h2 id="archive-heading">Shape archive <span className={styles.archiveTotal}>{matches.length.toLocaleString('en-US')}</span></h2>
+                        <div className={styles.mobileArchivePager} aria-label="Browse shapes">
+                            <button type="button" aria-label="Previous four stencils" disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button>
+                            <span aria-live="polite">{archiveRange}<small>Swipe to browse</small></span>
+                            <button type="button" aria-label="Next four stencils" disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)}>›</button>
+                        </div>
+                    </div>
                     <button className={styles.addRandom} disabled={atLimit} onClick={addRandom}>Add random</button>
                     <input aria-label="Search shapes" type="search" placeholder="Search by stencil name" value={query}
                         onChange={event => { setQuery(event.target.value); setPage(0); }} />
-                    <div className={styles.tiles}>
-                        {matches.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(asset =>
+                    <div className={styles.tiles} ref={archiveTiles}>
+                        {matches.slice(page * pageSize, (page + 1) * pageSize).map(asset =>
                             <StencilTile key={asset.id} asset={asset} onAdd={event => addStencil(asset.id, event.detail === 0)} disabled={atLimit}
                                 onPointerDown={event => startStencilDrag(event, asset.id)} onPointerMove={moveStencilDrag} onPointerUp={finishStencilDrag} onPointerCancel={cancelStencilDrag} />
                         )}
@@ -527,7 +627,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     {matches.length ? (
                         <div className={styles.pagination}>
                             <button disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-                            <span>{page + 1} / {pageCount}</span>
+                            <span aria-live="polite">{archiveRange}</span>
                             <button disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)}>Next</button>
                         </div>
                     ) : <p>No matching stencils.</p>}
@@ -642,10 +742,21 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     ) : <button onClick={() => shuffle('both')}>Start with 3 shapes</button>}
                     {atLimit && <p>{layerLimit}-layer limit reached.</p>}
                     {!layers.length && <p>Choose a stencil to add your first layer.</p>}
-                    <ol className={styles.layers} aria-label="Layers, top to bottom">
+                    <ol ref={layerList} className={styles.layers} aria-label="Layers, top to bottom">
                         {[...layers].reverse().map((layer, index) => (
-                            <li key={layer.id}>
-                                <button aria-pressed={selected === layer.id} onClick={() => setSelected(layer.id)}>
+                            <li key={layer.id} data-layer-id={layer.id}
+                                data-dragging={layerDragDisplay?.id === layer.id ? 'true' : undefined}
+                                data-drop-edge={layerDragDisplay?.targetId === layer.id && layerDragDisplay.id !== layer.id
+                                    ? layers.findIndex(entry => entry.id === layerDragDisplay.id) < layers.findIndex(entry => entry.id === layer.id) ? 'top' : 'bottom' : undefined}>
+                                <button type="button" className={styles.layerSelect} aria-pressed={selected === layer.id}
+                                    title="Select or drag to reorder"
+                                    onPointerDown={event => startLayerDrag(event, layer.id)} onPointerMove={moveLayerDrag}
+                                    onPointerUp={finishLayerDrag} onPointerCancel={cancelLayerDrag} onLostPointerCapture={cancelLayerDrag}
+                                    onClick={event => {
+                                        if (suppressLayerClick.current && event.detail !== 0) { suppressLayerClick.current = false; return; }
+                                        setSelected(layer.id);
+                                    }}>
+                                    <span className={styles.layerGrip} aria-hidden="true">⠿</span>
                                     <span className={styles.ink} style={{ background: layer.color }} />
                                     {layers.length - index}. {STENCILS.find(asset => asset.id === layer.asset)?.name}
                                 </button>
