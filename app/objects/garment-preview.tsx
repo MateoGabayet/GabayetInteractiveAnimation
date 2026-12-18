@@ -115,12 +115,13 @@ export default function GarmentPreview(props: Props) {
         setFailure('');
         let renderer: WebGLRenderer;
         try {
-            renderer = new WebGLRenderer({ alpha: true, antialias: true });
+            const smallScreen = window.matchMedia('(max-width: 600px)').matches;
+            renderer = new WebGLRenderer({ alpha: true, antialias: !smallScreen, powerPreference: 'high-performance' });
         } catch {
             setFailure('3D needs WebGL. Return to 2D to keep editing.');
             return;
         }
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.matchMedia('(max-width: 600px)').matches ? 1.25 : 1.75));
         renderer.outputColorSpace = SRGBColorSpace;
         renderer.toneMapping = ACESFilmicToneMapping;
         renderer.toneMappingExposure = .9;
@@ -173,7 +174,7 @@ export default function GarmentPreview(props: Props) {
             context.fillRect(0, 0, surface.width, surface.height);
             const texture = new CanvasTexture(surface);
             texture.colorSpace = SRGBColorSpace;
-            texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+            texture.anisotropy = Math.min(window.matchMedia('(max-width: 600px)').matches ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
             texture.minFilter = LinearMipmapLinearFilter;
             texture.magFilter = LinearFilter;
             texture.generateMipmaps = true;

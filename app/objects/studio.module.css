@@ -508,3 +508,59 @@
     .checkoutModal .checkoutLayout { margin-top: 8px; }
     .checkoutModal .officialMockup img { height: clamp(170px, calc(100dvh - 350px), 390px); }
 }
+
+/* Touch-first layouts. Desktop sizing above remains unchanged. */
+@media (max-width: 560px) {
+    .editorShell { width: 100%; max-width: 100%; padding-inline: 8px; overflow-x: clip; }
+    .editorShell .header { align-items: stretch; }
+    .editorShell .editorIdentity { width: 100%; justify-content: space-between; }
+    .editorShell .editorIdentity .archiveNav { gap: 8px; }
+    .editorShell .header > .actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .editorShell .header > .actions > * { min-width: 0; min-height: 44px; padding: 9px 7px; line-height: 1.2; text-align: center; }
+    .editorShell .workspace { width: 100%; min-width: 0; }
+    .editorShell .product { width: 100%; padding: 10px 8px; }
+    .editorShell .previewSurface, .editorShell .stage, .editorShell .modelViewport { width: 100%; max-width: 100%; }
+    .editorShell .previewSurface { min-height: 260px; }
+    .editorShell .modelViewport { min-height: 260px; }
+    .editorShell .productIdentity, .editorShell .viewToolbar, .editorShell .options { min-width: 0; }
+    .editorShell .productIdentity button, .editorShell .viewToolbar button, .editorShell .options button:not(.swatch), .editorShell .printChoices button { min-height: 44px; }
+    .editorShell .printChoices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+    .editorShell .printChoices button { padding: 7px 3px; overflow-wrap: anywhere; }
+    .editorShell .printChoices small { line-height: 1.15; }
+    .editorShell .archive, .editorShell .inspector { width: 100%; padding: 12px 8px; }
+    .editorShell .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .editorShell .tiles button { min-height: 82px; padding: 8px 5px; font-size: 11px; }
+    .editorShell .tiles canvas { height: 54px; }
+    .editorShell .pagination { justify-content: space-between; }
+    .editorShell .pagination button, .editorShell .layers button, .editorShell .controls button,
+    .editorShell .controls summary, .editorShell .savedDesigns summary { min-height: 44px; }
+    .editorShell .layers { max-height: none; overflow: visible; }
+    .editorShell .layers li { grid-template-columns: minmax(0, 1fr) auto auto; gap: 5px; }
+    .editorShell .layers li button { padding: 8px 6px; }
+    .editorShell .layers li .removeLayer { min-width: 44px; }
+    .editorShell .inkSwatches { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+    .editorShell .inkSwatches .inkSwatch { min-height: 44px; height: 44px; }
+    .editorShell .customInk input[type="color"] { width: 44px; height: 44px; }
+    .editorShell .controls input[type="range"], .editorShell .areaControls input[type="range"] { min-height: 36px; }
+    .editorShell input, .editorShell select, .checkoutModal input, .checkoutModal select { scroll-margin-block: 80px; }
+    .publicGrid { grid-template-columns: minmax(0, 1fr); }
+    .publicArchive { padding-block: 12px 28px; }
+}
+
+@media (max-width: 760px) {
+    .checkoutBackdrop { align-items: start; padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); }
+    .checkoutModal { width: 100%; max-width: 100%; max-height: calc(100dvh - 16px); overflow-x: hidden; overflow-y: auto; scroll-padding-block: 16px; padding: 12px 10px max(16px, env(safe-area-inset-bottom)); }
+    .checkoutModal .checkoutLayout { display: flex; flex-direction: column; min-width: 0; }
+    .checkoutModal .orderReview { order: -1; width: 100%; min-width: 0; padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--object-line); }
+    .checkoutModal .checkoutOptions { width: 100%; min-width: 0; }
+    .checkoutModal .checkoutTwoColumn, .checkoutModal .checkoutThreeColumn { grid-template-columns: minmax(0, 1fr); }
+    .checkoutModal .checkoutPreviewToolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .checkoutModal .checkoutPreviewToolbar button { min-width: 0; min-height: 44px; padding: 8px 5px; overflow-wrap: anywhere; }
+    .checkoutModal .officialMockup img, .editorShell .checkoutModal .checkoutGarmentPreview .modelViewport { height: clamp(220px, 44dvh, 420px); max-width: 100%; }
+    .checkoutModal .checkoutPreviewNotes { width: 100%; }
+    .checkoutModal .checkoutPreviewNotes .consent, .checkoutModal .checkoutPurchaseSummary .consent { min-height: 44px; align-items: center; }
+    .checkoutModal .checkoutPreviewNotes input[type="checkbox"], .checkoutModal .checkoutPurchaseSummary input[type="checkbox"] { flex: none; width: 22px; height: 22px; }
+    .checkoutModal .previewProductButton, .checkoutModal .checkoutPurchaseSummary .primary, .checkoutModal .checkoutClose { min-height: 44px; }
+    .checkoutModal .sizeGuide { overflow-x: auto; }
+    .checkoutModal .sizeGuide table { min-width: 300px; }
+}
