@@ -77,6 +77,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
     const [buttonStencil, setButtonStencil] = useState<string>();
     const [viewOverride, setViewOverride] = useState<{ key: string; show3D: boolean } | null>(null);
     const [selected, setSelected] = useState<string>();
+    const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [page, setPage] = useState(0);
     const [status, setStatus] = useState('');
@@ -417,6 +418,14 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                         <Link href="/objects/archive">Collective Archive</Link>
                     </nav>
                 </div>
+                <div className={styles.mobileHistory} role="group" aria-label="Edit history">
+                    <button type="button" aria-label="Undo" title="Undo" disabled={!history.past.length} onClick={() => { dispatch({ type: 'undo' }); setStatus('Change undone.'); }}>
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 5 3 10l5 5M3 10h10a6 6 0 0 1 0 12" /></svg>
+                    </button>
+                    <button type="button" aria-label="Redo" title="Redo" disabled={!history.future.length} onClick={() => { dispatch({ type: 'redo' }); setStatus('Change restored.'); }}>
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m16 5 5 5-5 5m5-5H11a6 6 0 0 0 0 12" /></svg>
+                    </button>
+                </div>
                 <div className={`${styles.actions} ${styles.desktopHeaderActions}`}>
                     <button disabled={!history.past.length} title="Undo the last change" aria-label="Undo" onClick={() => {
                         dispatch({ type: 'undo' }); setStatus('Change undone.');
@@ -441,15 +450,15 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                 <details className={styles.mobileTools}>
                     <summary aria-label="More studio tools">More</summary>
                     <div className={styles.mobileToolsPanel}>
-                        <button type="button" aria-label="Undo" title="Undo" disabled={!history.past.length} onClick={() => { dispatch({ type: 'undo' }); setStatus('Change undone.'); }}>↶</button>
-                        <button type="button" aria-label="Redo" title="Redo" disabled={!history.future.length} onClick={() => { dispatch({ type: 'redo' }); setStatus('Change restored.'); }}>↷</button>
+                        <Link href="/gallery">SVG gallery</Link>
+                        <Link href="/objects/archive">Collective Archive</Link>
                         <button type="button" onClick={download} disabled={!layers.length || exporting}>{exporting ? 'Exporting…' : 'Export PNG'}</button>
                         {founderAuthenticated && <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish ↗</Link>}
                         {founderAuthenticated && <button type="button" onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Inspect files</button>}
                     </div>
                 </details>
             </div>
-            <p className={styles.saveStatus} role="status">{status || (preview.failed ? 'Some stencils could not load.' : '')}</p>
+            <p className={`${styles.saveStatus} ${status === 'Latest local design restored.' && !preview.failed ? styles.mobileRestoredStatus : ''}`} role="status">{status || (preview.failed ? 'Some stencils could not load.' : '')}</p>
             <div className={styles.workspace}>
                 <section className={styles.archive} aria-labelledby="archive-heading">
                     <h2 id="archive-heading">Shape archive</h2>
@@ -471,7 +480,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     ) : <p>No matching stencils.</p>}
                 </section>
                 <section className={styles.product} aria-label="Product editor">
-                    <div className={styles.productIdentity}>
+                    <div className={`${styles.productIdentity} ${draft.product === 'shirt' ? styles.mobileShirtTitle : ''}`}>
                         <h2>{product.label}</h2>
                         {draft.product !== 'shirt' && <button onClick={() => {
                             setDraft({ ...draft, product: 'shirt', side: 'front' });
@@ -494,9 +503,9 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     </fieldset>
                     <div className={styles.viewToolbar}>
                         <div className={styles.actions} role="group" aria-label="Product view">
-                            <button aria-pressed={show3D} onClick={() => setViewOverride({ key: viewKey, show3D: true })}>3D object</button>
+                            <button aria-pressed={show3D} onClick={() => setViewOverride({ key: viewKey, show3D: true })}><span className={styles.desktopViewLabel}>3D object</span><span className={styles.mobileViewLabel}>3D</span></button>
                             <button aria-pressed={!show3D} onClick={() => setViewOverride({ key: viewKey, show3D: false })}>
-                                {wrapped ? 'Flat wrap' : '2D object'}
+                                <span className={styles.desktopViewLabel}>{wrapped ? 'Flat wrap' : '2D object'}</span><span className={styles.mobileViewLabel}>Flat</span>
                             </button>
                         </div>
                     </div>
@@ -519,13 +528,6 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                             onPointerDown={startDrag} onPointerMove={moveDrag}
                             onLostPointerCapture={() => { drag.current = null; }} />
                     </div>}
-                    </div>
-                    <div className={styles.mobileStencilStrip} aria-label="Quick stencil selection">
-                        <span className={styles.mobileStencilLabel}>Add stencil</span>
-                        <div className={styles.mobileStencilTiles}>
-                            {matches.slice(0, 4).map(asset => <StencilTile key={`quick-${asset.id}`} asset={asset} onAdd={() => addStencil(asset.id)} disabled={atLimit}
-                                onPointerDown={event => startStencilDrag(event, asset.id)} onPointerMove={moveStencilDrag} onPointerUp={finishStencilDrag} />)}
-                        </div>
                     </div>
                     <div className={styles.options}>
                         <div className={styles.actions} aria-label="Product color">
@@ -574,7 +576,10 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     </details>}
                 </section>
                 <section className={styles.inspector} aria-labelledby="layers-heading">
-                    <h2 id="layers-heading">Layers</h2>
+                    <h2 id="layers-heading" className={styles.desktopLayerTitle}>Layers</h2>
+                    <button type="button" className={styles.mobileLayerToggle} aria-expanded={mobileLayersOpen} aria-controls="objects-layer-list"
+                        onClick={() => setMobileLayersOpen(value => !value)}>Layers · {layers.length} <span aria-hidden="true">{mobileLayersOpen ? '▴' : '▾'}</span></button>
+                    <div id="objects-layer-list" className={`${styles.layerListPanel} ${mobileLayersOpen ? styles.layerListOpen : ''}`}>
                     {layers.length ? (
                         <div className={styles.actions} role="group" aria-label="Randomize">
                             <button onClick={() => shuffle('layout')}>Shuffle layout</button>
@@ -601,6 +606,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                             </li>
                         ))}
                     </ol>
+                    </div>
                     {active && <div className={styles.controls}>
                         <fieldset className={styles.inkPalette}>
                             <legend>Ink</legend>

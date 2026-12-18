@@ -308,6 +308,8 @@ export default function GarmentPreview(props: Props) {
         const resize = () => {
             if (!host.clientWidth || !host.clientHeight) return;
             camera.aspect = host.clientWidth / host.clientHeight;
+            // Enlarge the editor garment on phones, without changing checkout or desktop framing.
+            camera.zoom = !compact && draft.product === 'shirt' && window.matchMedia('(max-width: 560px)').matches ? Math.min(1.25, camera.aspect / 0.9) : 1;
             camera.updateProjectionMatrix();
             renderer.setSize(host.clientWidth, host.clientHeight, false);
         };
