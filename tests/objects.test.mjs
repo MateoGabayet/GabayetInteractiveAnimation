@@ -138,3 +138,23 @@ test('invalid local saved libraries are rejected instead of silently overwritten
     const first = appendLocalDesign([], EMPTY_DRAFT, 'same', '2026-12-15T00:00:00.000Z', assets);
     assert.throws(() => appendLocalDesign(first, EMPTY_DRAFT, 'same', '2026-12-15T00:00:00.000Z', assets));
 });
+
+test('stencil drops map flat print-area coordinates, not the surrounding preview', async () => {
+    const { rectDropPoint, surfaceCoordinates, validDropPoint } = await import('../app/objects/stencil-drop.ts');
+    const rect = { left: 30, top: 100, width: 200, height: 300 };
+    assert.deepEqual(rectDropPoint(80, 325, rect, 'front'), { side: 'front', x: 25, y: 75 });
+    assert.equal(rectDropPoint(29, 325, rect, 'front'), undefined);
+    assert.equal(rectDropPoint(80, 401, rect, 'front'), undefined);
+    assert.equal(rectDropPoint(80, 325, { ...rect, width: 0 }, 'front'), undefined);
+    const area = [100, 100, 200, 200];
+    const coords = surfaceCoordinates(150 / 520, 1 - 250 / 520, area, false);
+    assert(Math.abs(coords.x - 25) < 1e-8);
+    assert(Math.abs(coords.y - 75) < 1e-8);
+    assert.equal(validDropPoint({ side: 'back', ...surfaceCoordinates(0, .5, area, false) }), undefined);
+    assert.equal(validDropPoint({ side: 'front', x: NaN, y: 50 }), undefined);
+});
+test('stencil drops preserve continuous wrap UVs and the visible garment side', async () => {
+    const { surfaceCoordinates, validDropPoint } = await import('../app/objects/stencil-drop.ts');
+    assert.deepEqual(validDropPoint({ side: 'back', ...surfaceCoordinates(.75, .25, [0, 0, 520, 520], true) }), { side: 'back', x: 75, y: 75 });
+    assert.deepEqual(surfaceCoordinates(1.25, .5, [0, 0, 520, 520], true), { x: 25, y: 50 });
+});

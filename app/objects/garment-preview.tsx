@@ -15,6 +15,8 @@ import { PRINTFUL_1414_COMPOSITION } from '../../lib/printful-1414-mapping';
 import { COLORS, getArea, getCoverage, getWrapLayers, PRODUCTS } from './design';
 import type { Draft, Layer, Side } from './design';
 import { drawLayers, layerBox } from './render';
+import { rectDropPoint, surfaceCoordinates, validDropPoint } from './stencil-drop';
+import type { GarmentDropResolver } from './stencil-drop';
 import { makeClothMesh } from './cloth-mesh';
 import { RESTING_FABRIC, stepFabric } from './fabric-response';
 import { createBodyCloth } from './body-cloth';
@@ -32,6 +34,7 @@ type Props = {
     onSide: (side: Side) => void;
     compact?: boolean;
     dynamicCloth?: boolean;
+    dropResolver?: { current: GarmentDropResolver | null };
 };
 type Surface = {
     side: Side; mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
@@ -235,8 +238,10 @@ export default function GarmentPreview(props: Props) {
         turn(latest.current.draft.side === 'back' ? Math.PI : 0);
         const raycaster = new Raycaster();
         let dragging: { pointer: number; id: string; side: Side; offsetX: number; offsetY: number } | undefined;
-        function hitSurface(event: PointerEvent) {
+        function hitSurface(event: Pick<PointerEvent, 'clientX' | 'clientY'>) {
             const rect = element.getBoundingClientRect();
+            if (!rectDropPoint(event.clientX, event.clientY, rect, latest.current.draft.side)) return;
+            camera.updateMatrixWorld();
             raycaster.setFromCamera(new Vector2(
                 (event.clientX - rect.left) / rect.width * 2 - 1,
                 -(event.clientY - rect.top) / rect.height * 2 + 1,
@@ -249,10 +254,15 @@ export default function GarmentPreview(props: Props) {
             const wrapped = getCoverage(state, state.product, surface.side) === 'all-over';
             return {
                 side: surface.side, area, wrapped,
-                x: wrapped ? ((hit.uv.x % 1 + 1) % 1) * 100 : (hit.uv.x * 520 - area[0]) / area[2] * 100,
-                y: wrapped ? (1 - hit.uv.y) * 100 : ((1 - hit.uv.y) * 520 - area[1]) / area[3] * 100,
+                ...surfaceCoordinates(hit.uv.x, hit.uv.y, area, wrapped),
             };
         }
+        const resolver = props.dropResolver;
+        const resolveDrop: GarmentDropResolver = (clientX, clientY) => {
+            const hit = hitSurface({ clientX, clientY });
+            return hit ? validDropPoint({ side: hit.side, x: hit.x, y: hit.y }) : undefined;
+        };
+        if (resolver) resolver.current = resolveDrop;
         function start(event: PointerEvent) {
             if (!editMode.current || !event.isPrimary || event.button !== 0) return;
             const hit = hitSurface(event);
@@ -349,6 +359,7 @@ export default function GarmentPreview(props: Props) {
             renderer.render(scene, camera);
         });
         return () => {
+            if (resolver?.current === resolveDrop) resolver.current = null;
             controller.current = null;
             observer.disconnect();
             renderer.setAnimationLoop(null);

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useReducer, useRef, useState } from 'react';
-import type { CSSProperties, PointerEvent } from 'react';
+import type { CSSProperties, MouseEvent, PointerEvent } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { ASSET_IDS, colorStencil, loadStencil, STENCILS } from '../../lib/assets';
@@ -9,6 +9,8 @@ import { COLORS, DRAFT_KEY, EMPTY_DRAFT, INKS, MAX_LAYERS, MAX_WRAP_LAYERS, MAX_
 import { LOCAL_DESIGNS_KEY, MAX_LOCAL_DESIGNS, appendLocalDesign, readLocalDesigns } from './design';
 import type { Area, Coverage, Draft, Layer, LocalDesign, Side } from './design';
 import { drawLayers, exportArtwork, layerBox } from './render';
+import { rectDropPoint } from './stencil-drop';
+import type { DropPoint, GarmentDropResolver } from './stencil-drop';
 import styles from './studio.module.css';
 import SavedDesignThumbnail from './saved-design-thumbnail';
 import ManufacturingPreview from './manufacturing-preview';
@@ -36,13 +38,14 @@ const randomBetween = (min: number, max: number) => min + Math.floor(Math.random
 const LAYOUT_POINTS = [[10, 12], [50, 9], [90, 14], [13, 48], [50, 51], [87, 55], [11, 86], [50, 91], [89, 87]];
 const GarmentPreview = dynamic(() => import('./garment-preview'), { ssr: false, loading: () => <p>Loading 3D preview…</p> });
 
-function StencilTile({ asset, onAdd, disabled, onPointerDown, onPointerMove, onPointerUp }: {
+function StencilTile({ asset, onAdd, disabled, onPointerDown, onPointerMove, onPointerUp, onPointerCancel }: {
     asset: typeof STENCILS[number];
-    onAdd: () => void;
+    onAdd: (event: MouseEvent<HTMLButtonElement>) => void;
     disabled: boolean;
     onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
     onPointerMove?: (event: PointerEvent<HTMLButtonElement>) => void;
     onPointerUp?: (event: PointerEvent<HTMLButtonElement>) => void;
+    onPointerCancel?: (event: PointerEvent<HTMLButtonElement>) => void;
 }) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const [failed, setFailed] = useState(false);
@@ -60,7 +63,7 @@ function StencilTile({ asset, onAdd, disabled, onPointerDown, onPointerMove, onP
     }, [asset.id]);
 
     return (
-        <button type="button" onClick={onAdd} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} disabled={disabled || failed} aria-label={`Add ${asset.name}`}>
+        <button type="button" onClick={onAdd} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onLostPointerCapture={onPointerCancel} disabled={disabled || failed} aria-label={`Add ${asset.name}`}>
             <canvas ref={canvas} aria-hidden="true" />
             <span>{failed ? 'Unavailable' : asset.name}</span>
         </button>
@@ -96,6 +99,9 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
     const stencilDrag = useRef<{ pointer: number; asset: string; moved: boolean; startX: number; startY: number }>(null);
     const suppressStencilClick = useRef(false);
     const previewDropTarget = useRef<HTMLDivElement>(null);
+    const dropResolver = useRef<GarmentDropResolver | null>(null);
+    const stencilGhost = useRef<HTMLDivElement>(null);
+    const stencilGhostCanvas = useRef<HTMLCanvasElement>(null);
     const product = PRODUCTS[draft.product];
     const placement = `${draft.product}:${draft.side}` as const;
     const coverage = getCoverage(draft, draft.product, draft.side);
@@ -223,15 +229,42 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
         editLayers(previous => previous.map(layer => layer.id === id ? { ...layer, ...changes } : layer), id + Object.keys(changes).join());
     }
 
-    function addLayer(asset: string, position?: { x: number; y: number }) {
-        if (atLimit) return;
-        const layer = { id: crypto.randomUUID(), asset, color: INKS[layers.length % INKS.length], x: position?.x ?? 50, y: position?.y ?? 50, size: 58, rotation: 0 };
-        editLayers(previous => [...previous, layer]);
+    function addLayer(asset: string, position?: DropPoint) {
+        const side = position?.side ?? draft.side;
+        const targetPlacement = `${draft.product}:${side}` as const;
+        const targetWrapped = getCoverage(draft, draft.product, side) === 'all-over';
+        const targetLayers = targetWrapped ? getWrapLayers(draft, draft.product) : draft.designs[targetPlacement] ?? EMPTY_LAYERS;
+        const limit = targetWrapped ? MAX_WRAP_LAYERS : MAX_LAYERS;
+        if (targetLayers.length >= limit) return;
+        const layer = { id: crypto.randomUUID(), asset, color: INKS[targetLayers.length % INKS.length], x: position?.x ?? 50, y: position?.y ?? 50, size: 58, rotation: 0 };
+        // One history edit, including a side change if the drop lands on the other side.
+        setStatus('');
+        setDraft(previous => targetWrapped ? {
+            ...previous, wraps: { ...previous.wraps, [previous.product]: [...getWrapLayers(previous, previous.product), layer] },
+        } : {
+            ...previous, side,
+            designs: { ...previous.designs, [targetPlacement]: [...(previous.designs[targetPlacement] ?? EMPTY_LAYERS), layer] },
+        });
         setSelected(layer.id);
+    }
+
+    function resolveStencilDrop(clientX: number, clientY: number): DropPoint | undefined {
+        const point = show3D
+            ? dropResolver.current?.(clientX, clientY)
+            : canvas.current ? rectDropPoint(clientX, clientY, canvas.current.getBoundingClientRect(), draft.side) : undefined;
+        if (!point) return;
+        const targetWrapped = getCoverage(draft, draft.product, point.side) === 'all-over';
+        const count = targetWrapped ? getWrapLayers(draft, draft.product).length : (draft.designs[`${draft.product}:${point.side}`] ?? EMPTY_LAYERS).length;
+        return count < (targetWrapped ? MAX_WRAP_LAYERS : MAX_LAYERS) ? point : undefined;
+    }
+
+    function hideStencilGhost() {
+        if (stencilGhost.current) stencilGhost.current.hidden = true;
     }
 
     function startStencilDrag(event: PointerEvent<HTMLButtonElement>, asset: string) {
         if (!event.isPrimary || event.button !== 0 || atLimit) return;
+        suppressStencilClick.current = false;
         event.currentTarget.setPointerCapture(event.pointerId);
         stencilDrag.current = { pointer: event.pointerId, asset, moved: false, startX: event.clientX, startY: event.clientY };
     }
@@ -239,27 +272,47 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
     function moveStencilDrag(event: PointerEvent<HTMLButtonElement>) {
         const moving = stencilDrag.current;
         if (!moving || moving.pointer !== event.pointerId) return;
-        if (Math.hypot(event.clientX - moving.startX, event.clientY - moving.startY) > 8) moving.moved = true;
+        if (!moving.moved && Math.hypot(event.clientX - moving.startX, event.clientY - moving.startY) <= 8) return;
+        const ghost = stencilGhost.current;
+        if (!moving.moved) {
+            moving.moved = true;
+            const source = event.currentTarget.querySelector('canvas');
+            const target = stencilGhostCanvas.current;
+            if (source && target) {
+                target.width = source.width;
+                target.height = source.height;
+                target.getContext('2d')?.drawImage(source, 0, 0);
+            }
+        }
+        if (ghost) {
+            ghost.hidden = false;
+            ghost.style.left = `${event.clientX}px`;
+            ghost.style.top = `${event.clientY}px`;
+            ghost.dataset.valid = String(Boolean(resolveStencilDrop(event.clientX, event.clientY)));
+        }
     }
 
     function finishStencilDrag(event: PointerEvent<HTMLButtonElement>) {
         const moving = stencilDrag.current;
         if (!moving || moving.pointer !== event.pointerId) return;
+        stencilDrag.current = null;
+        hideStencilGhost();
         if (moving.moved) {
             suppressStencilClick.current = true;
-            window.setTimeout(() => {
-                suppressStencilClick.current = false;
-            }, 250);
-            const target = (canvas.current ?? previewDropTarget.current)?.getBoundingClientRect();
-            if (target && event.clientX >= target.left && event.clientX <= target.right && event.clientY >= target.top && event.clientY <= target.bottom) {
-                addLayer(moving.asset, { x: clamp((event.clientX - target.left) / target.width * 100), y: clamp((event.clientY - target.top) / target.height * 100) });
-            }
+            const point = resolveStencilDrop(event.clientX, event.clientY);
+            if (point) addLayer(moving.asset, { ...point, x: clamp(point.x), y: clamp(point.y) });
         }
-        stencilDrag.current = null;
     }
 
-    function addStencil(asset: string) {
-        if (suppressStencilClick.current) {
+    function cancelStencilDrag(event: PointerEvent<HTMLButtonElement>) {
+        if (stencilDrag.current?.pointer !== event.pointerId) return;
+        stencilDrag.current = null;
+        suppressStencilClick.current = true;
+        hideStencilGhost();
+    }
+
+    function addStencil(asset: string, keyboard = false) {
+        if (suppressStencilClick.current && !keyboard) {
             suppressStencilClick.current = false;
             return;
         }
@@ -467,8 +520,8 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                         onChange={event => { setQuery(event.target.value); setPage(0); }} />
                     <div className={styles.tiles}>
                         {matches.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(asset =>
-                            <StencilTile key={asset.id} asset={asset} onAdd={() => addStencil(asset.id)} disabled={atLimit}
-                                onPointerDown={event => startStencilDrag(event, asset.id)} onPointerMove={moveStencilDrag} onPointerUp={finishStencilDrag} />
+                            <StencilTile key={asset.id} asset={asset} onAdd={event => addStencil(asset.id, event.detail === 0)} disabled={atLimit}
+                                onPointerDown={event => startStencilDrag(event, asset.id)} onPointerMove={moveStencilDrag} onPointerUp={finishStencilDrag} onPointerCancel={cancelStencilDrag} />
                         )}
                     </div>
                     {matches.length ? (
@@ -510,7 +563,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                         </div>
                     </div>
                     <div className={styles.previewSurface} ref={previewDropTarget}>
-                    {show3D ? <GarmentPreview draft={draft} selected={selected}
+                    {show3D ? <GarmentPreview draft={draft} selected={selected} dropResolver={dropResolver}
                         onSelect={setSelected} onChange={updateLayer}
                         onSide={side => setDraft(previous => ({ ...previous, side }))} /> : <div className={`${styles.stage} ${wrapped ? styles.wrapStage : ''}`}
                             style={wrapped ? { aspectRatio: `${width} / ${height}`, '--wrap-ratio': width / height } as CSSProperties : undefined}>
@@ -686,6 +739,9 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     </>
                 ))}
             </details>
+            <div ref={stencilGhost} className={styles.stencilDragGhost} aria-hidden="true" hidden>
+                <canvas ref={stencilGhostCanvas} />
+            </div>
             {manufacturingOpen && founderAuthenticated && <ManufacturingPreview draft={draft} onClose={() => setManufacturingOpen(false)} />}
             {checkoutOpen && <Checkout draft={draft} onClose={() => setCheckoutOpen(false)} />}
         </main>
