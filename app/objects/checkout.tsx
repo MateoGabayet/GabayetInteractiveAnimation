@@ -20,12 +20,13 @@ type Destination = { countryCode: string; city: string; postalCode: string; stat
 type Mockup = { placement: string; variant_ids: number[]; mockup_url: string; extra?: Array<{ title?: string; option?: string; option_group?: string; url: string }> };
 type MockupTask = { task_key: string; status: 'pending' | 'completed' | 'failed'; error?: string; mockups?: Mockup[] };
 type CheckoutResult = 'success' | 'cancelled';
+type PaymentCheck = 'checking' | 'confirmed' | 'pending' | 'unavailable';
 
 function money(amount: string | number, currency: string) {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(amount));
 }
 
-export default function Checkout({ draft, onClose, result }: { draft: Draft; onClose: () => void; result?: CheckoutResult | null }) {
+export default function Checkout({ draft, onClose, result, orderId }: { draft: Draft; onClose: () => void; result?: CheckoutResult | null; orderId?: string | null }) {
     const [catalog, setCatalog] = useState<Catalog | null>(null);
     const printCoverage = launchCoverage(getCoverage(draft, 'shirt', 'front'), getCoverage(draft, 'shirt', 'back'));
     const allOver = printCoverage === 'all-over';
@@ -52,6 +53,7 @@ export default function Checkout({ draft, onClose, result }: { draft: Draft; onC
     const [checkoutError, setCheckoutError] = useState('');
     const checkoutInFlight = useRef(false);
     const checkoutIdempotencyKey = useRef('');
+    const [paymentCheck, setPaymentCheck] = useState<PaymentCheck>('checking');
 
     useEffect(() => {
         let current = true;
@@ -152,6 +154,20 @@ export default function Checkout({ draft, onClose, result }: { draft: Draft; onC
         setCheckoutError('');
     }, [productId, variant?.id, compositionKey]);
 
+    useEffect(() => {
+        if (result !== 'success' || !orderId) {
+            setPaymentCheck(result === 'success' ? 'unavailable' : 'checking');
+            return;
+        }
+        let current = true;
+        setPaymentCheck('checking');
+        fetch(`/api/objects/checkout/result?order_id=${encodeURIComponent(orderId)}`, { cache: 'no-store' }).then(async response => {
+            const payload = await response.json() as { confirmed?: boolean };
+            if (current) setPaymentCheck(response.ok && payload.confirmed === true ? 'confirmed' : 'pending');
+        }).catch(() => { if (current) setPaymentCheck('unavailable'); });
+        return () => { current = false; };
+    }, [result, orderId]);
+
     const checkoutReady = sandboxReady && Boolean(variant && selectedRate && destinationReady && !destinationError && !shippingLoading && !checkoutBusy);
 
     async function continueToCheckout() {
@@ -177,9 +193,9 @@ export default function Checkout({ draft, onClose, result }: { draft: Draft; onC
 
     if (result) return <div className={`${styles.modalBackdrop} ${styles.checkoutBackdrop}`} role="presentation">
         <section className={styles.checkoutModal} role="dialog" aria-modal="true" aria-labelledby="checkout-result-heading">
-            <header className={styles.checkoutHeader}><div><span className={styles.eyebrow}>Stripe test checkout</span><h2 id="checkout-result-heading">{result === 'success' ? 'Test checkout complete' : 'Checkout cancelled'}</h2></div><button type="button" className={styles.checkoutClose} aria-label="Close checkout result" onClick={onClose}>×</button></header>
-            <p className={styles.note}>{result === 'success' ? 'The sandbox payment flow returned successfully. No live payment or manufacturing order was created.' : 'No payment was taken. Your composition remains private and unchanged.'}</p>
-            <button type="button" className={styles.primary} onClick={onClose}>{result === 'success' ? 'Return to studio' : 'Back to order review'}</button>
+            <header className={styles.checkoutHeader}><div><span className={styles.eyebrow}>Stripe test checkout</span><h2 id="checkout-result-heading">{result === 'success' && paymentCheck === 'confirmed' ? 'Test checkout complete' : result === 'cancelled' ? 'Checkout cancelled' : 'Confirming test payment'}</h2></div><button type="button" className={styles.checkoutClose} aria-label="Close checkout result" onClick={onClose}>×</button></header>
+            <p className={styles.note}>{result === 'cancelled' ? 'No payment was taken. Your composition remains private and unchanged.' : paymentCheck === 'confirmed' ? 'Stripe and the private order record confirm the paid sandbox transaction. No live payment or manufacturing order was created.' : paymentCheck === 'unavailable' ? 'The payment return was received, but the private server could not confirm the test payment yet.' : 'The payment return was received. The server is confirming Stripe payment status before marking checkout complete.'}</p>
+            <button type="button" className={styles.primary} onClick={onClose}>{result === 'cancelled' ? 'Back to order review' : paymentCheck === 'confirmed' ? 'Return to studio' : 'Return to studio'}</button>
         </section>
     </div>;
 

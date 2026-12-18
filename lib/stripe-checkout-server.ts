@@ -190,7 +190,28 @@ export function createStripeCheckoutHandlers(config: StripeConfig, dependencies:
         return json({ received: true });
     }
 
-    return { createSession, webhook };
+    async function checkoutStatus(request: Request) {
+        if (!secureConfig) throw Object.assign(new Error('Stripe test checkout is disabled until test credentials are configured.'), { status: 503 });
+        const orderId = new URL(request.url).searchParams.get('order_id') ?? '';
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(orderId)) return json({ confirmed: false, status: 'invalid' }, 400);
+        const orderResponse = await supabase(`/rest/v1/objects_test_orders?select=id,status,stripe_session_id,total_amount_cents,currency&id=eq.${encodeURIComponent(orderId)}&limit=1`);
+        if (!orderResponse.ok) throw Object.assign(new Error('Private test-order storage is unavailable.'), { status: 503 });
+        const orders = await orderResponse.json() as Array<{ id: string; status: string; stripe_session_id: string | null; total_amount_cents: number; currency: string }>;
+        const order = orders[0];
+        if (!order?.stripe_session_id) return json({ confirmed: false, status: order?.status ?? 'missing' });
+        const response = await requestFetch(`${STRIPE_API}/${encodeURIComponent(order.stripe_session_id)}`, { headers: { Authorization: `Bearer ${config.secretKey}` }, cache: 'no-store', redirect: 'error' });
+        if (!response.ok) throw Object.assign(new Error('Stripe test checkout status could not be verified.'), { status: 503 });
+        const session = await response.json() as { status?: string; payment_status?: string; amount_total?: number; currency?: string; metadata?: { order_id?: string; archive_consent?: string } };
+        const confirmed = order.status === 'paid'
+            && session.status === 'complete'
+            && session.payment_status === 'paid'
+            && session.amount_total === order.total_amount_cents
+            && session.currency === 'mxn'
+            && session.metadata?.order_id === order.id;
+        return json({ confirmed, status: confirmed ? 'paid' : order.status, archiveConsent: session.metadata?.archive_consent === 'true' });
+    }
+
+    return { createSession, webhook, checkoutStatus };
 }
 
 export const stripeCheckoutHandlers = createStripeCheckoutHandlers({
