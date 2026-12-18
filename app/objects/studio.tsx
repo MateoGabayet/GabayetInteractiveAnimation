@@ -36,10 +36,13 @@ const randomBetween = (min: number, max: number) => min + Math.floor(Math.random
 const LAYOUT_POINTS = [[10, 12], [50, 9], [90, 14], [13, 48], [50, 51], [87, 55], [11, 86], [50, 91], [89, 87]];
 const GarmentPreview = dynamic(() => import('./garment-preview'), { ssr: false, loading: () => <p>Loading 3D preview…</p> });
 
-function StencilTile({ asset, onAdd, disabled }: {
+function StencilTile({ asset, onAdd, disabled, onPointerDown, onPointerMove, onPointerUp }: {
     asset: typeof STENCILS[number];
     onAdd: () => void;
     disabled: boolean;
+    onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
+    onPointerMove?: (event: PointerEvent<HTMLButtonElement>) => void;
+    onPointerUp?: (event: PointerEvent<HTMLButtonElement>) => void;
 }) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const [failed, setFailed] = useState(false);
@@ -57,7 +60,7 @@ function StencilTile({ asset, onAdd, disabled }: {
     }, [asset.id]);
 
     return (
-        <button type="button" onClick={onAdd} disabled={disabled || failed} aria-label={`Add ${asset.name}`}>
+        <button type="button" onClick={onAdd} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} disabled={disabled || failed} aria-label={`Add ${asset.name}`}>
             <canvas ref={canvas} aria-hidden="true" />
             <span>{failed ? 'Unavailable' : asset.name}</span>
         </button>
@@ -89,6 +92,9 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
     const canvas = useRef<HTMLCanvasElement>(null);
     const scratch = useRef<HTMLCanvasElement>(null);
     const drag = useRef<{ pointer: number; id: string; offsetX: number; offsetY: number }>(null);
+    const stencilDrag = useRef<{ pointer: number; asset: string; moved: boolean; startX: number; startY: number }>(null);
+    const suppressStencilClick = useRef(false);
+    const previewDropTarget = useRef<HTMLDivElement>(null);
     const product = PRODUCTS[draft.product];
     const placement = `${draft.product}:${draft.side}` as const;
     const coverage = getCoverage(draft, draft.product, draft.side);
@@ -216,11 +222,47 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
         editLayers(previous => previous.map(layer => layer.id === id ? { ...layer, ...changes } : layer), id + Object.keys(changes).join());
     }
 
-    function addLayer(asset: string) {
+    function addLayer(asset: string, position?: { x: number; y: number }) {
         if (atLimit) return;
-        const layer = { id: crypto.randomUUID(), asset, color: INKS[layers.length % INKS.length], x: 50, y: 50, size: 58, rotation: 0 };
+        const layer = { id: crypto.randomUUID(), asset, color: INKS[layers.length % INKS.length], x: position?.x ?? 50, y: position?.y ?? 50, size: 58, rotation: 0 };
         editLayers(previous => [...previous, layer]);
         setSelected(layer.id);
+    }
+
+    function startStencilDrag(event: PointerEvent<HTMLButtonElement>, asset: string) {
+        if (!event.isPrimary || event.button !== 0 || atLimit) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        stencilDrag.current = { pointer: event.pointerId, asset, moved: false, startX: event.clientX, startY: event.clientY };
+    }
+
+    function moveStencilDrag(event: PointerEvent<HTMLButtonElement>) {
+        const moving = stencilDrag.current;
+        if (!moving || moving.pointer !== event.pointerId) return;
+        if (Math.hypot(event.clientX - moving.startX, event.clientY - moving.startY) > 8) moving.moved = true;
+    }
+
+    function finishStencilDrag(event: PointerEvent<HTMLButtonElement>) {
+        const moving = stencilDrag.current;
+        if (!moving || moving.pointer !== event.pointerId) return;
+        if (moving.moved) {
+            suppressStencilClick.current = true;
+            window.setTimeout(() => {
+                suppressStencilClick.current = false;
+            }, 250);
+            const target = (canvas.current ?? previewDropTarget.current)?.getBoundingClientRect();
+            if (target && event.clientX >= target.left && event.clientX <= target.right && event.clientY >= target.top && event.clientY <= target.bottom) {
+                addLayer(moving.asset, { x: clamp((event.clientX - target.left) / target.width * 100), y: clamp((event.clientY - target.top) / target.height * 100) });
+            }
+        }
+        stencilDrag.current = null;
+    }
+
+    function addStencil(asset: string) {
+        if (suppressStencilClick.current) {
+            suppressStencilClick.current = false;
+            return;
+        }
+        addLayer(asset);
     }
 
     function addRandom() {
@@ -375,11 +417,11 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                         <Link href="/objects/archive">Collective Archive</Link>
                     </nav>
                 </div>
-                <div className={styles.actions}>
-                    <button disabled={!history.past.length} title="Undo the last change" onClick={() => {
+                <div className={`${styles.actions} ${styles.desktopHeaderActions}`}>
+                    <button disabled={!history.past.length} title="Undo the last change" aria-label="Undo" onClick={() => {
                         dispatch({ type: 'undo' }); setStatus('Change undone.');
                     }}>Back · Undo</button>
-                    <button disabled={!history.future.length} title="Redo the last undone change" onClick={() => {
+                    <button disabled={!history.future.length} title="Redo the last undone change" aria-label="Redo" onClick={() => {
                         dispatch({ type: 'redo' }); setStatus('Change restored.');
                     }}>Reverse · Redo</button>
                     <button onClick={save}>Save private design</button>
@@ -393,6 +435,20 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     {founderAuthenticated && <button onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Manufacturing files · inspection</button>}
                 </div>
             </header>
+            <div className={styles.mobileActionBar} aria-label="Primary mobile actions">
+                <button type="button" onClick={save}>Save</button>
+                <button type="button" className={styles.orderButton} onClick={() => setCheckoutOpen(true)} disabled={!layers.length}>Order</button>
+                <details className={styles.mobileTools}>
+                    <summary aria-label="More studio tools">More</summary>
+                    <div className={styles.mobileToolsPanel}>
+                        <button type="button" aria-label="Undo" title="Undo" disabled={!history.past.length} onClick={() => { dispatch({ type: 'undo' }); setStatus('Change undone.'); }}>↶</button>
+                        <button type="button" aria-label="Redo" title="Redo" disabled={!history.future.length} onClick={() => { dispatch({ type: 'redo' }); setStatus('Change restored.'); }}>↷</button>
+                        <button type="button" onClick={download} disabled={!layers.length || exporting}>{exporting ? 'Exporting…' : 'Export PNG'}</button>
+                        {founderAuthenticated && <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish ↗</Link>}
+                        {founderAuthenticated && <button type="button" onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Inspect files</button>}
+                    </div>
+                </details>
+            </div>
             <p className={styles.saveStatus} role="status">{status || (preview.failed ? 'Some stencils could not load.' : '')}</p>
             <div className={styles.workspace}>
                 <section className={styles.archive} aria-labelledby="archive-heading">
@@ -402,7 +458,8 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                         onChange={event => { setQuery(event.target.value); setPage(0); }} />
                     <div className={styles.tiles}>
                         {matches.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(asset =>
-                            <StencilTile key={asset.id} asset={asset} onAdd={() => addLayer(asset.id)} disabled={atLimit} />
+                            <StencilTile key={asset.id} asset={asset} onAdd={() => addStencil(asset.id)} disabled={atLimit}
+                                onPointerDown={event => startStencilDrag(event, asset.id)} onPointerMove={moveStencilDrag} onPointerUp={finishStencilDrag} />
                         )}
                     </div>
                     {matches.length ? (
@@ -431,6 +488,9 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                                 </button>
                             ))}
                         </div>
+                        <select className={styles.printChoiceSelect} aria-label="Print method" value={coverage} onChange={event => chooseCoverage(event.target.value as Coverage)}>
+                            {(Object.keys(PRINT_CHOICES) as Coverage[]).map(choice => <option key={choice} value={choice}>{PRINT_CHOICES[choice].title}</option>)}
+                        </select>
                     </fieldset>
                     <div className={styles.viewToolbar}>
                         <div className={styles.actions} role="group" aria-label="Product view">
@@ -440,7 +500,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                             </button>
                         </div>
                     </div>
-                    <div className={styles.previewSurface}>
+                    <div className={styles.previewSurface} ref={previewDropTarget}>
                     {show3D ? <GarmentPreview draft={draft} selected={selected}
                         onSelect={setSelected} onChange={updateLayer}
                         onSide={side => setDraft(previous => ({ ...previous, side }))} /> : <div className={`${styles.stage} ${wrapped ? styles.wrapStage : ''}`}
@@ -459,6 +519,13 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                             onPointerDown={startDrag} onPointerMove={moveDrag}
                             onLostPointerCapture={() => { drag.current = null; }} />
                     </div>}
+                    </div>
+                    <div className={styles.mobileStencilStrip} aria-label="Quick stencil selection">
+                        <span className={styles.mobileStencilLabel}>Add stencil</span>
+                        <div className={styles.mobileStencilTiles}>
+                            {matches.slice(0, 4).map(asset => <StencilTile key={`quick-${asset.id}`} asset={asset} onAdd={() => addStencil(asset.id)} disabled={atLimit}
+                                onPointerDown={event => startStencilDrag(event, asset.id)} onPointerMove={moveStencilDrag} onPointerUp={finishStencilDrag} />)}
+                        </div>
                     </div>
                     <div className={styles.options}>
                         <div className={styles.actions} aria-label="Product color">

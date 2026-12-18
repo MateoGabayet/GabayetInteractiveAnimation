@@ -506,7 +506,37 @@
 @media (min-width: 761px) and (max-height: 760px) {
     .checkoutModal { padding: 12px 18px; }
     .checkoutModal .checkoutLayout { margin-top: 8px; }
-    .checkoutModal .officialMockup img { height: clamp(170px, calc(100dvh - 350px), 390px); }
+.checkoutModal .officialMockup img { height: clamp(170px, calc(100dvh - 350px), 390px); }
+}
+
+.printChoiceSelect, .mobileActionBar, .mobileStencilStrip { display: none; }
+
+@media (max-width: 560px) {
+    .editorShell { padding-bottom: 72px; }
+    .editorShell .desktopHeaderActions { display: none; }
+    .editorShell .header { padding-bottom: 8px; }
+    .editorShell .header > .editorIdentity { width: 100%; }
+    .editorShell .mobileActionBar { position: fixed; z-index: 35; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); left: 8px; display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; padding: 6px; border: 1px solid var(--object-line); background: #f9f6eef5; box-shadow: 0 8px 25px #33270f28; backdrop-filter: blur(12px); }
+    .editorShell .mobileActionBar > button, .editorShell .mobileTools > summary { min-width: 0; min-height: 48px; padding: 9px 12px; text-align: center; font-weight: 700; }
+    .editorShell .mobileTools { position: relative; min-width: 70px; }
+    .editorShell .mobileTools > summary { display: grid; place-items: center; list-style: none; cursor: pointer; border: 1px solid var(--object-line); }
+    .editorShell .mobileTools > summary::-webkit-details-marker { display: none; }
+    .editorShell .mobileToolsPanel { position: absolute; right: 0; bottom: 56px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: min(260px, calc(100vw - 16px)); padding: 8px; border: 1px solid var(--object-line); background: #f9f6ee; box-shadow: 0 8px 25px #33270f28; }
+    .editorShell .mobileToolsPanel > * { display: grid; place-items: center; min-height: 48px; padding: 8px 6px; border: 1px solid var(--object-line); text-decoration: none; }
+    .editorShell .mobileToolsPanel button:first-child, .editorShell .mobileToolsPanel button:nth-child(2) { font-size: 27px; line-height: 1; }
+    .editorShell .printChoices { display: none; }
+    .editorShell .printChoiceSelect { display: block; width: 100%; min-height: 44px; padding: 8px 10px; background: transparent; border: 1px solid var(--object-line); }
+    .editorShell .mobileStencilStrip { display: grid; gap: 5px; width: 100%; margin: 5px 0 2px; }
+    .editorShell .mobileStencilLabel { color: #59554c; font-size: 11px; font-weight: 700; }
+    .editorShell .mobileStencilTiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; min-width: 0; }
+    .editorShell .mobileStencilTiles button { min-width: 0; min-height: 70px; padding: 5px 3px; font-size: 9px; }
+    .editorShell .mobileStencilTiles canvas { width: 100%; height: 38px; }
+    .editorShell .mobileStencilTiles span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .editorShell .product .previewDisclaimer { display: none; }
+    .editorShell .product .previewSurface { min-height: 220px; }
+    .editorShell .product .modelViewport { min-height: 220px; }
+    .editorShell .viewToolbar { margin-top: 2px; padding-top: 4px; }
+    .editorShell .viewToolbar button { min-height: 40px; padding: 7px 10px; font-size: 11px; }
 }
 
 /* Touch-first layouts. Desktop sizing above remains unchanged. */
