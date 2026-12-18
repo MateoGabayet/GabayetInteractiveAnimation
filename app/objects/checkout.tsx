@@ -5,15 +5,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { getCoverage } from './design';
 import type { Draft } from './design';
 import { validateCheckoutDestination, type CheckoutCountry } from '../../lib/checkout-destination';
+import { launchCoverage, checkoutTotalCents, type LaunchCoverage } from '../../lib/checkout-pricing';
 import { createManufacturingFiles } from './manufacturing';
 import { uniqueMockupViews } from '../../lib/printful-mockup-views';
 import styles from './studio.module.css';
 
 const GarmentPreview = dynamic(() => import('./garment-preview'), { ssr: false, loading: () => <p role="status">Loading garment preview…</p> });
 
-type Variant = { id: number; name: string; size: string; color: string; colorCode: string | null; manufacturingPrice: string; retailPrice: string; currency: string; availabilityRegions: string[] };
+type Variant = { id: number; name: string; size: string; color: string; colorCode: string | null; retailPrice: string; currency: string; availabilityRegions: string[] };
 type Product = { id: number; title: string; brand: string | null; model: string | null; variants: Variant[]; sizeChart: { measurements: Array<{ size: string; chestWidthCm: number; bodyLengthCm: number }>; source: string; note: string } | null };
-type Catalog = { currency: string; products: Product[] };
+type Catalog = { currency: string; products: Product[]; retailPrices: Record<LaunchCoverage, string> };
 type Rate = { id: string; name: string; rate: string; currency: string; minDeliveryDays?: number; maxDeliveryDays?: number };
 type Destination = { countryCode: string; city: string; postalCode: string; stateCode: string };
 type Mockup = { placement: string; variant_ids: number[]; mockup_url: string; extra?: Array<{ title?: string; option?: string; option_group?: string; url: string }> };
@@ -25,7 +26,8 @@ function money(amount: string | number, currency: string) {
 
 export default function Checkout({ draft, onClose }: { draft: Draft; onClose: () => void }) {
     const [catalog, setCatalog] = useState<Catalog | null>(null);
-    const allOver = getCoverage(draft, 'shirt', 'front') === 'all-over' || getCoverage(draft, 'shirt', 'back') === 'all-over';
+    const printCoverage = launchCoverage(getCoverage(draft, 'shirt', 'front'), getCoverage(draft, 'shirt', 'back'));
+    const allOver = printCoverage === 'all-over';
     const productId = allOver ? 1414 : 733;
     const [size, setSize] = useState('');
     const [color, setColor] = useState('');
@@ -74,7 +76,8 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
     const variant = product?.variants.find(entry => entry.size === size && entry.color === color);
     const currency = catalog?.currency ?? variant?.currency ?? 'MXN';
     const selectedRate = rates.find(rate => rate.id === selectedRateId) ?? rates[0];
-    const total = variant && selectedRate ? Number(variant.retailPrice) + Number(selectedRate.rate) : null;
+    const retailPrice = variant && catalog?.retailPrices[printCoverage];
+    const total = retailPrice && selectedRate ? checkoutTotalCents(retailPrice, selectedRate.rate, selectedRate.currency) / 100 : null;
     const selectedCountry = countries.find(country => country.code === destination.countryCode);
     const hasDeliveryInput = Boolean(destination.city.trim() || destination.postalCode.trim() || destination.stateCode.trim());
     const destinationError = hasDeliveryInput ? validateCheckoutDestination(destination, selectedCountry) : '';
@@ -209,14 +212,14 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
                     {!shippingLoading && !rates.length && variant && destinationReady && <p className={styles.note}>No delivery option is currently returned for this destination.</p>}
                     <div className={styles.checkoutPurchaseSummary} aria-label="Purchase summary">
                         <dl className={styles.priceList}>
-                            <div><dt>Estimated retail price</dt><dd>{variant ? money(variant.retailPrice, variant.currency) : '—'}</dd></div>
+                            <div><dt>Retail price · {printCoverage === 'oversized' ? 'Large print' : printCoverage === 'all-over' ? 'All-over print' : 'Standard print'}</dt><dd>{retailPrice ? money(retailPrice, currency) : '—'}</dd></div>
                             <div><dt>Delivery</dt><dd>{selectedRate ? money(selectedRate.rate, selectedRate.currency) : '—'}</dd></div>
                             <div className={styles.total}><dt>Estimated total</dt><dd>{total === null ? '—' : money(total, currency)}</dd></div>
                         </dl>
                         <label className={styles.consent}><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
                             Ask me before publishing this composition to the Collective Archive.</label>
                         <button className={styles.primary} disabled>Continue to checkout (disabled in development)</button>
-                        <p className={styles.note}>Publication requires explicit consent and a verified purchase.</p>
+                        <p className={styles.note}>Development prices in MXN. Taxes and final production costs pending review. Publication requires explicit consent and a verified purchase.</p>
                     </div>
                 </section>
                 <section className={styles.orderReview} aria-label="Product preview">

@@ -26,3 +26,16 @@ test('checkout charts cover the live size labels in centimetres and inches can b
     assert.ok(CHECKOUT_SIZE_CHARTS[733].measurements.every(row => row.chestWidthCm > 0 && row.bodyLengthCm > 0));
     assert.ok(CHECKOUT_SIZE_CHARTS[1414].source.startsWith('https://www.printful.com/'));
 });
+
+test('launch prices distinguish print coverage even when the same shirt variant is used', async () => {
+    const { launchCoverage, launchRetailPrice, checkoutTotalCents } = await import('../lib/checkout-pricing.ts');
+    assert.equal(launchCoverage('standard', 'oversized'), 'oversized');
+    assert.equal(launchCoverage('oversized', 'all-over'), 'all-over');
+    assert.equal(launchRetailPrice('standard', 733), '899.00');
+    assert.equal(launchRetailPrice('oversized', 733), '999.00');
+    assert.equal(launchRetailPrice('all-over', 1414), '1299.00');
+    assert.throws(() => launchRetailPrice('all-over', 733));
+    assert.equal(checkoutTotalCents('1299.00', '250.00', 'MXN'), 154900);
+    assert.throws(() => checkoutTotalCents('899.00', '10.00', 'USD'));
+    assert.throws(() => checkoutTotalCents('899.00', '-1', 'MXN'));
+});

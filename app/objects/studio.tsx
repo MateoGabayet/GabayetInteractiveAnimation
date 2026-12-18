@@ -749,7 +749,18 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                                 data-drop-edge={layerDragDisplay?.targetId === layer.id && layerDragDisplay.id !== layer.id
                                     ? layers.findIndex(entry => entry.id === layerDragDisplay.id) < layers.findIndex(entry => entry.id === layer.id) ? 'top' : 'bottom' : undefined}>
                                 <button type="button" className={styles.layerSelect} aria-pressed={selected === layer.id}
-                                    title="Select or drag to reorder"
+                                    title="Select or drag to reorder. Alt + Up/Down also changes stacking order."
+                                    aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                                    onKeyDown={event => {
+                                        if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+                                        event.preventDefault();
+                                        const step = event.key === 'ArrowUp' ? 1 : -1;
+                                        const target = layers.findIndex(entry => entry.id === layer.id) + step;
+                                        if (target >= 0 && target < layers.length) {
+                                            reorder(layer.id, step);
+                                            setSelected(layer.id);
+                                        }
+                                    }}
                                     onPointerDown={event => startLayerDrag(event, layer.id)} onPointerMove={moveLayerDrag}
                                     onPointerUp={finishLayerDrag} onPointerCancel={cancelLayerDrag} onLostPointerCapture={cancelLayerDrag}
                                     onClick={event => {
@@ -801,6 +812,15 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                         ))}
                         <details className={styles.precisePosition} key={active.id}>
                             <summary>Position</summary>
+                            <label>Layer order
+                                <select aria-label="Layer stacking position" value={layers.findIndex(layer => layer.id === active.id)}
+                                    onChange={event => {
+                                        const target = layers[Number(event.target.value)];
+                                        if (target && target.id !== active.id) editLayers(previous => moveLayerToLayer(previous, active.id, target.id));
+                                    }}>
+                                    {[...layers].reverse().map((layer, index) => <option key={layer.id} value={layers.length - 1 - index}>{index + 1}{index === 0 ? ' · Top' : index === layers.length - 1 ? ' · Bottom' : ''}</option>)}
+                                </select>
+                            </label>
                             {([
                                 ['Horizontal position', 'x'],
                                 ['Vertical position', 'y'],
@@ -812,10 +832,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                                 </label>
                             ))}
                         </details>
-                        <div className={styles.actions}>
-                            <button disabled={layers.at(-1)?.id === active.id} onClick={() => reorder(active.id, 1)}>Raise</button>
-                            <button disabled={layers[0]?.id === active.id} onClick={() => reorder(active.id, -1)}>Lower</button>
-                        </div>
+ 
                     </div>}
                 </section>
             </div>

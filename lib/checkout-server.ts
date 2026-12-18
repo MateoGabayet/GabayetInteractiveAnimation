@@ -1,11 +1,11 @@
 import 'server-only';
 import { createPrintfulClient, type PrintfulCatalogProduct, type PrintfulPrintfileInfo, type PrintfulShippingRate } from './printful-server';
-import { calculateRetailPrice, parseRetailMarkupBps } from './checkout-pricing';
+import { LAUNCH_CURRENCY, launchRetailPrice, checkoutTotalCents } from './checkout-pricing';
 import { normalizeCountries, validateCheckoutDestination, type CheckoutCountry } from './checkout-destination';
 import { sizeChartForProduct } from './checkout-size-charts';
 
 const CHECKOUT_PRODUCTS = [733, 1414] as const;
-const CATALOG_CURRENCY = process.env.PRINTFUL_CATALOG_CURRENCY || 'MXN';
+const CATALOG_CURRENCY = LAUNCH_CURRENCY;
 
 export type CheckoutVariant = {
     id: number;
@@ -27,7 +27,7 @@ function availabilityRegions(variant: NonNullable<PrintfulCatalogProduct['varian
 }
 
 function normalizeProduct(product: PrintfulCatalogProduct, printfiles: PrintfulPrintfileInfo): CheckoutProduct {
-    const markup = parseRetailMarkupBps(process.env.PRINTFUL_RETAIL_MARKUP_BPS);
+    const retail = launchRetailPrice(product.id === 1414 ? 'all-over' : 'standard', product.id);
     return {
         id: product.id,
         title: product.title,
@@ -42,7 +42,7 @@ function normalizeProduct(product: PrintfulCatalogProduct, printfiles: PrintfulP
             color: variant.color,
             colorCode: variant.color_code ?? null,
             manufacturingPrice: Number(variant.price).toFixed(2),
-            retailPrice: calculateRetailPrice(variant.price, markup),
+            retailPrice: retail,
             currency: CATALOG_CURRENCY,
             availabilityRegions: availabilityRegions(variant),
         })),
@@ -57,7 +57,7 @@ export async function getCheckoutCatalog() {
     })));
     const normalized = products.map(({ product, printfiles }) => normalizeProduct(product, printfiles));
     if (normalized.some(product => !product.variants.length)) throw Error('No priced Printful variants returned.');
-    return { currency: CATALOG_CURRENCY, products: normalized };
+    return { currency: CATALOG_CURRENCY, products: normalized, retailPrices: { standard: launchRetailPrice('standard', 733), oversized: launchRetailPrice('oversized', 733), 'all-over': launchRetailPrice('all-over', 1414) } };
 }
 
 export async function getCheckoutCountries(): Promise<CheckoutCountry[]> {
@@ -79,8 +79,12 @@ export async function getShippingQuote(productId: number, variantId: number, des
     const product = catalog.products.find(entry => entry.id === productId);
     if (!product || !product.variants.some(variant => variant.id === variantId)) throw Error('Select an available T-shirt variant.');
     const client = createPrintfulClient();
-    return client.calculateShippingRates({
+    const rates = await client.calculateShippingRates({
         recipient: { country_code: destination.countryCode, state_code: destination.stateCode || undefined, city: destination.city, postal_code: destination.postalCode },
         items: [{ variant_id: variantId, quantity: 1 }],
+    });
+    // Never add a foreign-currency or malformed shipping amount to an MXN price.
+    return rates.filter(rate => {
+        try { checkoutTotalCents('0', rate.rate, rate.currency); return true; } catch { return false; }
     });
 }
