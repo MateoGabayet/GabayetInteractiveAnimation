@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getCoverage } from './design';
 import type { Draft } from './design';
 import { validateCheckoutDestination, type CheckoutCountry } from '../../lib/checkout-destination';
@@ -19,12 +19,13 @@ type Rate = { id: string; name: string; rate: string; currency: string; minDeliv
 type Destination = { countryCode: string; city: string; postalCode: string; stateCode: string };
 type Mockup = { placement: string; variant_ids: number[]; mockup_url: string; extra?: Array<{ title?: string; option?: string; option_group?: string; url: string }> };
 type MockupTask = { task_key: string; status: 'pending' | 'completed' | 'failed'; error?: string; mockups?: Mockup[] };
+type CheckoutResult = 'success' | 'cancelled';
 
 function money(amount: string | number, currency: string) {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(amount));
 }
 
-export default function Checkout({ draft, onClose }: { draft: Draft; onClose: () => void }) {
+export default function Checkout({ draft, onClose, result }: { draft: Draft; onClose: () => void; result?: CheckoutResult | null }) {
     const [catalog, setCatalog] = useState<Catalog | null>(null);
     const printCoverage = launchCoverage(getCoverage(draft, 'shirt', 'front'), getCoverage(draft, 'shirt', 'back'));
     const allOver = printCoverage === 'all-over';
@@ -46,6 +47,11 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
     const [shippingLoading, setShippingLoading] = useState(false);
     const [error, setError] = useState('');
     const [catalogAttempt, setCatalogAttempt] = useState(0);
+    const [sandboxReady, setSandboxReady] = useState(false);
+    const [checkoutBusy, setCheckoutBusy] = useState(false);
+    const [checkoutError, setCheckoutError] = useState('');
+    const checkoutInFlight = useRef(false);
+    const checkoutIdempotencyKey = useRef('');
 
     useEffect(() => {
         let current = true;
@@ -59,6 +65,15 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
             .finally(() => { if (current) setLoading(false); });
         return () => { current = false; };
     }, [catalogAttempt]);
+
+    useEffect(() => {
+        let current = true;
+        fetch('/api/objects/checkout/status', { cache: 'no-store' }).then(async response => {
+            const status = await response.json() as { enabled?: boolean };
+            if (current) setSandboxReady(response.ok && status.enabled === true);
+        }).catch(() => { if (current) setSandboxReady(false); });
+        return () => { current = false; };
+    }, []);
 
     useEffect(() => {
         let current = true;
@@ -133,7 +148,40 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
         setPreviewTask(null);
         setPreviewViewIndex(0);
         setPreviewError('');
+        checkoutIdempotencyKey.current = '';
+        setCheckoutError('');
     }, [productId, variant?.id, compositionKey]);
+
+    const checkoutReady = sandboxReady && Boolean(variant && selectedRate && destinationReady && !destinationError && !shippingLoading && !checkoutBusy);
+
+    async function continueToCheckout() {
+        if (!checkoutReady || !variant || !selectedRate || checkoutInFlight.current) return;
+        checkoutInFlight.current = true;
+        setCheckoutBusy(true);
+        setCheckoutError('');
+        if (!checkoutIdempotencyKey.current) checkoutIdempotencyKey.current = `objects-${crypto.randomUUID().replaceAll('-', '')}`;
+        try {
+            const response = await fetch('/api/objects/checkout/session', {
+                method: 'POST', headers: { 'Content-Type': 'application/json', Origin: window.location.origin },
+                body: JSON.stringify({ idempotencyKey: checkoutIdempotencyKey.current, productId, variantId: variant.id, coverage: printCoverage, destination, shippingRateId: selectedRate.id, composition: draft, archiveConsent: consent }),
+            });
+            const payload = await response.json() as { checkoutUrl?: string; error?: string };
+            if (!response.ok || !payload.checkoutUrl || !/^https:\/\//.test(payload.checkoutUrl)) throw Error(payload.error ?? 'Test checkout is unavailable.');
+            window.location.assign(payload.checkoutUrl);
+        } catch (checkoutFailure) {
+            checkoutInFlight.current = false;
+            setCheckoutBusy(false);
+            setCheckoutError(checkoutFailure instanceof Error ? checkoutFailure.message : 'Test checkout is unavailable.');
+        }
+    }
+
+    if (result) return <div className={`${styles.modalBackdrop} ${styles.checkoutBackdrop}`} role="presentation">
+        <section className={styles.checkoutModal} role="dialog" aria-modal="true" aria-labelledby="checkout-result-heading">
+            <header className={styles.checkoutHeader}><div><span className={styles.eyebrow}>Stripe test checkout</span><h2 id="checkout-result-heading">{result === 'success' ? 'Test checkout complete' : 'Checkout cancelled'}</h2></div><button type="button" className={styles.checkoutClose} aria-label="Close checkout result" onClick={onClose}>×</button></header>
+            <p className={styles.note}>{result === 'success' ? 'The sandbox payment flow returned successfully. No live payment or manufacturing order was created.' : 'No payment was taken. Your composition remains private and unchanged.'}</p>
+            <button type="button" className={styles.primary} onClick={onClose}>{result === 'success' ? 'Return to studio' : 'Back to order review'}</button>
+        </section>
+    </div>;
 
     function changeCountry(countryCode: string) {
         setDestination(previous => ({ ...previous, countryCode, stateCode: '' }));
@@ -218,7 +266,8 @@ export default function Checkout({ draft, onClose }: { draft: Draft; onClose: ()
                         </dl>
                         <label className={styles.consent}><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
                             Ask me before publishing this composition to the Collective Archive.</label>
-                        <button className={styles.primary} disabled>Continue to checkout (disabled in development)</button>
+                        {checkoutError && <p className={styles.checkoutError} role="alert">{checkoutError}</p>}
+                        <button className={styles.primary} disabled={!checkoutReady} onClick={continueToCheckout}>{checkoutBusy ? 'Opening secure checkout…' : sandboxReady ? 'Continue to checkout' : 'Checkout unavailable in this environment'}</button>
                         <p className={styles.note}>Development prices in MXN. Taxes and final production costs pending review. Publication requires explicit consent and a verified purchase.</p>
                     </div>
                 </section>

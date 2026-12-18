@@ -107,8 +107,17 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
     const [exporting, setExporting] = useState(false);
     const [manufacturingOpen, setManufacturingOpen] = useState(false);
     const [checkoutOpen, setCheckoutOpen] = useState(false);
+    const [checkoutResult, setCheckoutResult] = useState<'success' | 'cancelled' | null>(null);
     const [founderAuthenticated, setFounderAuthenticated] = useState<boolean | null>(null);
     const [preview, setPreview] = useState({ images: new Map<string, HTMLImageElement>(), failed: false });
+    useEffect(() => {
+        const checkout = new URLSearchParams(window.location.search).get('checkout');
+        if (checkout === 'success' || checkout === 'cancelled') {
+            setCheckoutResult(checkout);
+            setCheckoutOpen(true);
+            window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`);
+        }
+    }, []);
     const canvas = useRef<HTMLCanvasElement>(null);
     const scratch = useRef<HTMLCanvasElement>(null);
     const drag = useRef<{ pointer: number; id: string; offsetX: number; offsetY: number }>(null);
@@ -871,7 +880,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                 <canvas ref={stencilGhostCanvas} />
             </div>
             {manufacturingOpen && founderAuthenticated && <ManufacturingPreview draft={draft} onClose={() => setManufacturingOpen(false)} />}
-            {checkoutOpen && <Checkout draft={draft} onClose={() => setCheckoutOpen(false)} />}
+            {checkoutOpen && <Checkout draft={draft} result={checkoutResult} onClose={() => { setCheckoutOpen(false); setCheckoutResult(null); }} />}
         </main>
     );
 }
