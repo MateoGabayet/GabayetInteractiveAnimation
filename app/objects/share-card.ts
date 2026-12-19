@@ -2,6 +2,8 @@ import { loadStencil } from '../../lib/assets';
 import { drawLayers } from './render';
 import { COLORS, getArea, getCoverage, getWrapLayers, PRODUCTS } from './design';
 import type { Draft, Side } from './design';
+import { PRINTFUL_1414_COMPOSITION } from '../../lib/printful-1414-mapping';
+import { shareArtworkSource } from './share-card-layout';
 
 export const SHARE_CARD_WIDTH = 1080;
 export const SHARE_CARD_HEIGHT = 1350;
@@ -15,8 +17,12 @@ async function drawGarment(context: CanvasRenderingContext2D, draft: Draft, side
     const layers = wrapped ? getWrapLayers(draft, draft.product) : draft.designs[`${draft.product}:${side}`] ?? [];
     const printWidth = wrapped ? areaWidth * 2 : areaWidth;
     const artwork = document.createElement('canvas');
-    artwork.width = Math.max(1, Math.round(printWidth * 3));
-    artwork.height = Math.max(1, Math.round(areaHeight * 3));
+    // Match the studio's continuous artwork proportions before sampling either face.
+    const ratio = wrapped && draft.product === 'shirt'
+        ? PRINTFUL_1414_COMPOSITION.width / PRINTFUL_1414_COMPOSITION.height
+        : printWidth / areaHeight;
+    artwork.width = wrapped ? 2048 : Math.max(1, Math.round(printWidth * 3));
+    artwork.height = Math.max(1, Math.round(artwork.width / ratio));
     const assets = [...new Set(layers.map(layer => layer.asset))];
     const images = new Map(await Promise.all(assets.map(async asset => [asset, await loadStencil(asset)] as const)));
     drawLayers(artwork, layers, images, document.createElement('canvas'), undefined, wrapped);
@@ -32,7 +38,12 @@ async function drawGarment(context: CanvasRenderingContext2D, draft: Draft, side
     context.stroke(new Path2D(path));
     context.save();
     context.clip(new Path2D(path));
-    context.drawImage(artwork, areaLeft, areaTop, printWidth, areaHeight);
+    // Front = first half of the continuous UV artwork; back = second half.
+    // Crop the already composited image, not individual layers: artwork that crosses
+    // a boundary remains continuous and appears on both appropriate faces.
+    const source = shareArtworkSource(side, wrapped, artwork.width, artwork.height);
+    context.drawImage(artwork, source.x, source.y, source.width, source.height,
+        areaLeft, areaTop, areaWidth, areaHeight);
     context.restore();
     context.strokeStyle = '#928779';
     context.lineWidth = 1.5;
