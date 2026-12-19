@@ -7,3 +7,13 @@ export function shareArtworkSource(side: Side, wrapped: boolean, width: number, 
     const half = width / 2;
     return { x: side === 'front' ? 0 : half, y: 0, width: half, height };
 }
+
+// Beta shares must lead recipients to the public studio, never to localhost or a private draft.
+export const BETA_STUDIO_URL = 'https://gabayet-objects-beta.vercel.app/objects';
+export function publicStudioUrl(previewOnly: boolean, origin: string) {
+    if (previewOnly || !origin.startsWith('https://')) return BETA_STUDIO_URL;
+    return new URL('/objects', origin).href;
+}
+export function shareCaption(studioUrl: string) {
+    return 'I created this design with GABAYET Objects. Make a form your own:\n' + studioUrl;
+}

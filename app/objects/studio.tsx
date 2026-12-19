@@ -17,6 +17,7 @@ import SavedDesignThumbnail from './saved-design-thumbnail';
 import ManufacturingPreview from './manufacturing-preview';
 import Checkout from './checkout';
 import { createShareCard } from './share-card';
+import { publicStudioUrl, shareCaption } from './share-card-layout';
 
 const PAGE_SIZE = 8;
 const MOBILE_PAGE_SIZE = 4;
@@ -573,7 +574,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
 
     async function getShareCard() {
         setSharing(true);
-        try { return await createShareCard(draft); }
+        try { return await createShareCard(draft, publicStudioUrl(previewOnly, window.location.origin)); }
         catch { setStatus('Share card creation failed. Your design remains open.'); return null; }
         finally { setSharing(false); }
     }
@@ -595,19 +596,19 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
         if (!blob) return;
         const file = new File([blob], 'gabayet-objects-share-card.png', { type: 'image/png' });
         if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-            try { await navigator.share({ title: 'GABAYET Objects', text: 'A composition from the GABAYET Objects studio.', files: [file] }); setStatus('Share sheet opened.'); }
+            try { await navigator.share({ title: 'GABAYET Objects', text: shareCaption(publicStudioUrl(previewOnly, window.location.origin)), files: [file] }); setStatus('Share sheet opened.'); }
             catch (error) { if (error instanceof DOMException && error.name === 'AbortError') return; setStatus('Native sharing was unavailable. Download the share card instead.'); }
         } else {
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url; link.download = file.name; link.click();
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-            setStatus('Share card downloaded. Attach it to a message or social post.');
+            setStatus('Share card downloaded. Attach it to a message or social post; use Copy studio link to add a clickable link.');
         }
     }
 
     async function copyStudioLink() {
-        try { await navigator.clipboard.writeText(`${window.location.origin}/objects`); setStatus('Studio link copied.'); }
+        try { await navigator.clipboard.writeText(publicStudioUrl(previewOnly, window.location.origin)); setStatus('Studio link copied.'); }
         catch { setStatus('The studio link could not be copied.'); }
     }
 

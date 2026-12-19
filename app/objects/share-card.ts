@@ -3,10 +3,10 @@ import { drawLayers } from './render';
 import { COLORS, getArea, getCoverage, getWrapLayers, PRODUCTS } from './design';
 import type { Draft, Side } from './design';
 import { PRINTFUL_1414_COMPOSITION } from '../../lib/printful-1414-mapping';
-import { shareArtworkSource } from './share-card-layout';
+import { BETA_STUDIO_URL, shareArtworkSource } from './share-card-layout';
 
 export const SHARE_CARD_WIDTH = 1080;
-export const SHARE_CARD_HEIGHT = 1350;
+export const SHARE_CARD_HEIGHT = 780;
 
 async function drawGarment(context: CanvasRenderingContext2D, draft: Draft, side: Side, left: number, top: number, size: number) {
     const product = PRODUCTS[draft.product];
@@ -52,7 +52,7 @@ async function drawGarment(context: CanvasRenderingContext2D, draft: Draft, side
     context.restore();
 }
 
-export async function createShareCard(draft: Draft): Promise<Blob> {
+export async function createShareCard(draft: Draft, studioUrl = BETA_STUDIO_URL): Promise<Blob> {
     const canvas = document.createElement('canvas');
     canvas.width = SHARE_CARD_WIDTH;
     canvas.height = SHARE_CARD_HEIGHT;
@@ -63,34 +63,36 @@ export async function createShareCard(draft: Draft): Promise<Blob> {
     context.fillStyle = '#252421';
     context.font = '600 25px Arial, sans-serif';
     context.letterSpacing = '4px';
-    context.fillText('GABAYET', 70, 82);
+    context.fillText('GABAYET', 60, 55);
     context.font = 'italic 400 31px Georgia, serif';
     context.letterSpacing = '0px';
-    context.fillText('Objects', 70, 122);
+    context.fillText('Objects', 60, 92);
     context.font = '400 18px Arial, sans-serif';
     context.fillStyle = '#68655d';
-    context.fillText('A composition from the interactive studio', 70, 170);
-    const garmentSize = 430;
-    await drawGarment(context, draft, 'front', 72, 260, garmentSize);
-    await drawGarment(context, draft, 'back', 578, 260, garmentSize);
+    context.fillText('A composition from the interactive studio', 60, 121);
+    const garmentSize = 490;
+    await drawGarment(context, draft, 'front', 40, 130, garmentSize);
+    await drawGarment(context, draft, 'back', 550, 130, garmentSize);
     context.fillStyle = '#252421';
     context.font = '600 16px Arial, sans-serif';
-    context.fillText('FRONT', 72, 745);
-    context.fillText('BACK', 578, 745);
+    context.textAlign = 'center';
+    context.fillText('FRONT', 285, 590);
+    context.fillText('BACK', 795, 590);
+    context.textAlign = 'left';
     context.strokeStyle = '#252421';
     context.lineWidth = 1;
     context.beginPath();
-    context.moveTo(70, 790);
-    context.lineTo(1010, 790);
+    context.moveTo(60, 615);
+    context.lineTo(1020, 615);
     context.stroke();
     context.fillStyle = '#252421';
     context.font = '400 46px Georgia, serif';
-    context.fillText('Make a form your own.', 70, 900);
+    context.fillText('Make a form your own.', 60, 674);
     context.font = '400 20px Arial, sans-serif';
     context.fillStyle = '#68655d';
-    context.fillText('Create, save and remix at mateogabayet.com/objects', 70, 952);
+    context.fillText(studioUrl.replace(/^https:\/\//, ''), 60, 710);
     context.font = '600 18px Arial, sans-serif';
     context.fillStyle = '#252421';
-    context.fillText('GABAYET OBJECTS · PEER-TESTING BETA', 70, 1238);
+    context.fillText('GABAYET OBJECTS · INTERACTIVE STUDIO', 60, 752);
     return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('Share card could not be encoded.')), 'image/png'));
 }
