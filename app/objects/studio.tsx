@@ -738,13 +738,18 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                     <div className={styles.options}>
                         <div className={styles.actions} aria-label="Product color">
                             {COLORS.map((color, index) => (
-                                <button key={color} className={styles.swatch} style={{ background: color }}
+                                <button key={color} className={`${styles.swatch} ${styles.garmentSwatch}`}
                                     aria-label={COLOR_NAMES[index]} title={COLOR_NAMES[index]}
                                     aria-pressed={(draft.colors[draft.product] ?? COLORS[0]) === color}
                                     onClick={() => {
                                         setDraft({ ...draft, colors: { ...draft.colors, [draft.product]: color } });
                                         setStatus('');
-                                    }} />
+                                    }}>
+                                    <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+                                        <path d="M29 16 8 27l12 21 11-6v41h38V42l11 6 12-21-21-11Q50 29 29 16Z" fill={color} stroke="#282623" strokeWidth="3" strokeLinejoin="round" />
+                                        <path d="M38 17Q50 29 62 17" fill="none" stroke="#282623" strokeWidth="2" />
+                                    </svg>
+                                </button>
                             ))}
                         </div>
                         {!wrapped && (

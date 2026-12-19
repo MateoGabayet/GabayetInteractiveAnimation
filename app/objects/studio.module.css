@@ -27,6 +27,9 @@
 .shell button[aria-pressed="true"], .shell .primary { background: #232323; color: #f9f6ee; border-color: #232323; }
 .shell .swatch { width: 25px; height: 25px; padding: 0; border-radius: 50%; }
 .shell .swatch[aria-pressed="true"] { outline: 1px solid #222; outline-offset: 2px; }
+.shell .garmentSwatch { width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 3px; border-radius: 6px; background: transparent !important; }
+.shell .garmentSwatch svg { display: block; width: 100%; height: 100%; }
+.shell .garmentSwatch[aria-pressed="true"] { outline: 2px solid #222; outline-offset: 2px; }
 
 .title { padding: 26px 0 22px; }
 .title h1 {
