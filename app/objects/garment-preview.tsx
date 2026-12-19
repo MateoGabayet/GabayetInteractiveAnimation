@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-    ACESFilmicToneMapping, AmbientLight, CanvasTexture, CylinderGeometry, DirectionalLight, Group, LatheGeometry,
+    AmbientLight, CanvasTexture, CylinderGeometry, DirectionalLight, Group, LatheGeometry,
     Mesh, MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, Raycaster, RepeatWrapping,
     Scene, SRGBColorSpace, TorusGeometry, Vector2, WebGLRenderer, DoubleSide, ClampToEdgeWrapping,
-    LinearFilter, LinearMipmapLinearFilter,
+    LinearFilter, LinearMipmapLinearFilter, NoToneMapping,
 } from 'three';
 import type { BufferGeometry } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -22,6 +22,7 @@ import { RESTING_FABRIC, stepFabric } from './fabric-response';
 import { createBodyCloth } from './body-cloth';
 import type { ClothSurface } from './body-cloth';
 import { makeReferenceMesh } from './reference-mesh';
+import { adaptivePixelRatio, previewTextureResolution } from './render-quality';
 import { ghostBody } from './ghost-body';
 import styles from './studio.module.css';
 
@@ -109,6 +110,10 @@ export default function GarmentPreview(props: Props) {
         setEditing: (editing: boolean) => void;
         invalidate: () => void;
         rotateQuarter: (direction: number) => void;
+        isInteracting: () => boolean;
+        setInteractionQuality: (active: boolean) => void;
+        artworkCanvas: HTMLCanvasElement;
+        scratchCanvas: HTMLCanvasElement;
         mobile: boolean;
     }>(null);
     const editMode = useRef(!compact);
@@ -116,6 +121,7 @@ export default function GarmentPreview(props: Props) {
     const [touchViewer, setTouchViewer] = useState(false);
     const [failure, setFailure] = useState('');
     const [artworkError, setArtworkError] = useState(false);
+    const [qualityVersion, setQualityVersion] = useState(0);
 
     useEffect(() => {
         const host = container.current;
@@ -125,15 +131,20 @@ export default function GarmentPreview(props: Props) {
         setTouchViewer(smallScreen);
         let renderer: WebGLRenderer;
         try {
-            renderer = new WebGLRenderer({ alpha: true, antialias: !smallScreen, powerPreference: 'high-performance' });
+            renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' });
         } catch {
             setFailure('3D needs WebGL. Return to 2D to keep editing.');
             return;
         }
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, smallScreen ? 1 : 1.75));
+        const deviceMemory = Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory);
+        const memory = Number.isFinite(deviceMemory) ? deviceMemory : undefined;
+        const hardware = navigator.hardwareConcurrency;
+        const restPixelRatio = adaptivePixelRatio(window.devicePixelRatio, memory, hardware, false);
+        const interactionPixelRatio = adaptivePixelRatio(window.devicePixelRatio, memory, hardware, true);
+        renderer.setPixelRatio(restPixelRatio);
         renderer.outputColorSpace = SRGBColorSpace;
-        renderer.toneMapping = ACESFilmicToneMapping;
-        renderer.toneMappingExposure = .9;
+        renderer.toneMapping = NoToneMapping;
+        renderer.toneMappingExposure = 1;
         const element = renderer.domElement;
         element.setAttribute('aria-label', `Interactive 3D ${PRODUCTS[draft.product].label} model`);
         element.setAttribute('role', 'img');
@@ -155,20 +166,31 @@ export default function GarmentPreview(props: Props) {
         orbit.rotateSpeed = smallScreen ? .65 : 1;
         // Fixed-angle controls on touch devices; never allow artwork gestures to orbit.
         let frame = 0;
+        let interacting = false;
         const invalidate = () => {
             if (!smallScreen || dynamicCloth || frame) return;
             frame = requestAnimationFrame(() => { frame = 0; renderer.render(scene, camera); });
         };
+        const setInteractionQuality = (active: boolean) => {
+            interacting = active;
+            renderer.setPixelRatio(active ? interactionPixelRatio : restPixelRatio);
+            if (host.clientWidth && host.clientHeight) renderer.setSize(host.clientWidth, host.clientHeight, false);
+            invalidate();
+        };
+        const beginOrbit = () => setInteractionQuality(true);
+        const endOrbit = () => setInteractionQuality(false);
+        orbit.addEventListener('start', beginOrbit);
+        orbit.addEventListener('end', endOrbit);
         orbit.addEventListener('change', invalidate);
         orbit.minDistance = 3.8;
         orbit.maxDistance = 12;
         orbit.minPolarAngle = Math.PI * .15;
         orbit.maxPolarAngle = Math.PI * .8;
         orbit.update();
-        scene.add(new AmbientLight('#fff5e4', .55));
-        const key = new DirectionalLight('#fff1dc', 2);
+        scene.add(new AmbientLight('#ffffff', .7));
+        const key = new DirectionalLight('#ffffff', 1.8);
         key.position.set(-2.2, 4.5, 4);
-        const fill = new DirectionalLight('#d6e4ff', .8);
+        const fill = new DirectionalLight('#ffffff', .6);
         fill.position.set(3, .4, -4);
         scene.add(key, fill);
         const model = new Group();
@@ -195,10 +217,10 @@ export default function GarmentPreview(props: Props) {
             context.fillRect(0, 0, surface.width, surface.height);
             const texture = new CanvasTexture(surface);
             texture.colorSpace = SRGBColorSpace;
-            texture.anisotropy = Math.min(smallScreen ? 1 : 8, renderer.capabilities.getMaxAnisotropy());
-            texture.minFilter = smallScreen ? LinearFilter : LinearMipmapLinearFilter;
+            texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+            texture.minFilter = LinearMipmapLinearFilter;
             texture.magFilter = LinearFilter;
-            texture.generateMipmaps = !smallScreen;
+            texture.generateMipmaps = true;
             const material = new MeshStandardMaterial({
                 map: texture, roughness: rigid ? .2 : .92,
                 bumpMap: rigid || smallScreen ? null : weave, bumpScale: rigid || smallScreen ? 0 : .008,
@@ -250,11 +272,16 @@ export default function GarmentPreview(props: Props) {
             invalidate();
         }
         const images = new Map<string, HTMLImageElement>();
+        const artworkCanvas = document.createElement('canvas');
+        const scratchCanvas = document.createElement('canvas');
         controller.current = {
             surfaces, images, ceramic,
             lookAtSide: side => turn(side === 'back' ? Math.PI : 0),
             setEditing: () => { orbit.enabled = !smallScreen; },
             invalidate, mobile: smallScreen,
+            isInteracting: () => interacting,
+            setInteractionQuality,
+            artworkCanvas, scratchCanvas,
             rotateQuarter: direction => turn(Math.atan2(camera.position.x, camera.position.z) + direction * Math.PI / 2),
         };
         turn(latest.current.draft.side === 'back' ? Math.PI : 0);
@@ -312,6 +339,7 @@ export default function GarmentPreview(props: Props) {
             });
             if (!picked) return;
             orbit.enabled = false;
+            setInteractionQuality(true);
             event.stopImmediatePropagation();
             element.setPointerCapture(event.pointerId);
             if (!hit.wrapped && state.draft.side !== hit.side) state.onSide(hit.side);
@@ -338,6 +366,8 @@ export default function GarmentPreview(props: Props) {
             pendingMove = undefined;
             dragging = undefined;
             orbit.enabled = !smallScreen;
+            setInteractionQuality(false);
+            setQualityVersion(version => version + 1);
             if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
         }
         element.addEventListener('pointerdown', start, true);
@@ -406,6 +436,8 @@ export default function GarmentPreview(props: Props) {
             element.removeEventListener('lostpointercapture', finish);
             element.removeEventListener('webglcontextlost', contextLost);
             orbit.dispose();
+            orbit.removeEventListener('start', beginOrbit);
+            orbit.removeEventListener('end', endOrbit);
             surfaces.forEach(({ mesh, texture }) => {
                 mesh.geometry.dispose();
                 mesh.material.dispose();
@@ -443,14 +475,15 @@ export default function GarmentPreview(props: Props) {
             results.forEach((result, index) => {
                 if (result.status === 'fulfilled') viewer.images.set(ids[index], result.value);
             });
-            const artwork = document.createElement('canvas');
-            const scratch = document.createElement('canvas');
+            const artwork = viewer.artworkCanvas;
+            const scratch = viewer.scratchCanvas;
+            const textureResolution = previewTextureResolution(viewer.isInteracting());
             if (wrap) {
                 const area = getArea(draft, draft.product, draft.side);
                 const ratio = draft.product === 'shirt'
                     ? PRINTFUL_1414_COMPOSITION.width / PRINTFUL_1414_COMPOSITION.height
                     : area[2] * 2 / area[3];
-                artwork.width = viewer.mobile ? 1024 : 2048;
+                artwork.width = textureResolution;
                 artwork.height = Math.round(artwork.width / ratio);
                 drawLayers(artwork, wrapLayers, viewer.images, scratch, undefined, true);
             }
@@ -459,7 +492,7 @@ export default function GarmentPreview(props: Props) {
                 geometry.setAttribute('uv', geometry.getAttribute(wrap ? 'wrapUv' : 'flatUv'));
                 surface.texture.wrapS = wrap ? RepeatWrapping : ClampToEdgeWrapping;
                 const target = surface.texture.image as HTMLCanvasElement;
-                const flatResolution = viewer.mobile ? 640 : 1400;
+                const flatResolution = textureResolution;
                 if (target.width !== (wrap ? artwork.width : flatResolution)) target.width = wrap ? artwork.width : flatResolution;
                 if (target.height !== (wrap ? artwork.height : flatResolution)) target.height = wrap ? artwork.height : flatResolution;
                 const context = target.getContext('2d')!;
@@ -487,7 +520,7 @@ export default function GarmentPreview(props: Props) {
             setArtworkError(results.some(result => result.status === 'rejected'));
         }).catch(() => { if (current) setArtworkError(true); });
         return () => { current = false; };
-    }, [draft]);
+        }, [draft, qualityVersion]);
 
     return (
         <div className={styles.model}>
