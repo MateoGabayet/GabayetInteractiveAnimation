@@ -84,7 +84,6 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     const [viewOverride, setViewOverride] = useState<{ key: string; show3D: boolean } | null>(null);
     const [selected, setSelected] = useState<string>();
     const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
-    const [query, setQuery] = useState('');
     const [archiveOffset, setArchiveOffset] = useState(0);
     const [phoneLayout, setPhoneLayout] = useState(false);
     const pageSize = phoneLayout ? MOBILE_PAGE_SIZE : PAGE_SIZE;
@@ -147,7 +146,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     const layers = wrapped ? getWrapLayers(draft, draft.product) : draft.designs[placement] ?? EMPTY_LAYERS;
     const active = layers.find(layer => layer.id === selected);
     const assetKey = [...new Set(layers.map(layer => layer.asset))].sort().join(' ');
-    const matches = archive.filter(asset => asset.name.toLowerCase().includes(query.trim().toLowerCase()));
+    const matches = archive;
     const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
     const page = Math.min(Math.floor(archiveOffset / pageSize), pageCount - 1);
     function setPage(next: number) {
@@ -680,8 +679,6 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                         </div>
                     </div>
                     <button className={styles.addRandom} disabled={atLimit} onClick={addRandom}>Add random</button>
-                    <input aria-label="Search shapes" type="search" placeholder="Search by stencil name" value={query}
-                        onChange={event => { setQuery(event.target.value); setPage(0); }} />
                     <div className={styles.tiles} ref={archiveTiles}>
                         {matches.slice(page * pageSize, (page + 1) * pageSize).map(asset =>
                             <StencilTile key={asset.id} asset={asset} onAdd={event => addStencil(asset.id, event.detail === 0)} disabled={atLimit}
