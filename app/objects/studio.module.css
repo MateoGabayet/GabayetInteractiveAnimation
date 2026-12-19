@@ -687,3 +687,8 @@
 .fixedAngleControls { display: flex; justify-content: center; align-items: center; gap: 4px; flex: none; padding: 2px 0; }
 .editorShell .fixedAngleControls button { min-width: 44px; min-height: 44px; padding: 4px 8px; font-size: 12px; }
 .editorShell .archive .tiles button, .editorShell .archive .tiles canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+/* Universal share action, with the same accessible label on both layouts. */
+.editorShell .shareIconButton { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 5px; }
+.editorShell .shareIconButton svg { display: block; flex-shrink: 0; }
+.editorShell .shareIconButton[aria-busy="true"] svg { opacity: .45; }

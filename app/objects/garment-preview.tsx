@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-    AmbientLight, CanvasTexture, CylinderGeometry, DirectionalLight, Group, LatheGeometry,
+    ACESFilmicToneMapping, AmbientLight, CanvasTexture, CylinderGeometry, DirectionalLight, Group, LatheGeometry,
     Mesh, MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, Raycaster, RepeatWrapping,
     Scene, SRGBColorSpace, TorusGeometry, Vector2, WebGLRenderer, DoubleSide, ClampToEdgeWrapping,
     LinearFilter, LinearMipmapLinearFilter, NoToneMapping,
@@ -22,7 +22,7 @@ import { RESTING_FABRIC, stepFabric } from './fabric-response';
 import { createBodyCloth } from './body-cloth';
 import type { ClothSurface } from './body-cloth';
 import { makeReferenceMesh } from './reference-mesh';
-import { adaptivePixelRatio, previewTextureResolution } from './render-quality';
+import { adaptivePixelRatio } from './render-quality';
 import { ghostBody } from './ghost-body';
 import styles from './studio.module.css';
 
@@ -110,7 +110,6 @@ export default function GarmentPreview(props: Props) {
         setEditing: (editing: boolean) => void;
         invalidate: () => void;
         rotateQuarter: (direction: number) => void;
-        isInteracting: () => boolean;
         setInteractionQuality: (active: boolean) => void;
         artworkCanvas: HTMLCanvasElement;
         scratchCanvas: HTMLCanvasElement;
@@ -121,7 +120,6 @@ export default function GarmentPreview(props: Props) {
     const [touchViewer, setTouchViewer] = useState(false);
     const [failure, setFailure] = useState('');
     const [artworkError, setArtworkError] = useState(false);
-    const [qualityVersion, setQualityVersion] = useState(0);
 
     useEffect(() => {
         const host = container.current;
@@ -148,8 +146,9 @@ export default function GarmentPreview(props: Props) {
             : desktopPixelRatio;
         renderer.setPixelRatio(restPixelRatio);
         renderer.outputColorSpace = SRGBColorSpace;
-        renderer.toneMapping = NoToneMapping;
-        renderer.toneMappingExposure = 1;
+        // Preserve the approved desktop photographic lighting; neutral mobile lighting is independent.
+        renderer.toneMapping = smallScreen ? NoToneMapping : ACESFilmicToneMapping;
+        renderer.toneMappingExposure = smallScreen ? 1 : .9;
         const element = renderer.domElement;
         element.setAttribute('aria-label', `Interactive 3D ${PRODUCTS[draft.product].label} model`);
         element.setAttribute('role', 'img');
@@ -171,14 +170,15 @@ export default function GarmentPreview(props: Props) {
         orbit.rotateSpeed = smallScreen ? .65 : 1;
         // Fixed-angle controls on touch devices; never allow artwork gestures to orbit.
         let frame = 0;
-        let interacting = false;
         const invalidate = () => {
             if (!smallScreen || dynamicCloth || frame) return;
             frame = requestAnimationFrame(() => { frame = 0; renderer.render(scene, camera); });
         };
         const setInteractionQuality = (active: boolean) => {
-            interacting = active;
-            renderer.setPixelRatio(active ? interactionPixelRatio : restPixelRatio);
+            if (!smallScreen) return;
+            const ratio = active ? interactionPixelRatio : restPixelRatio;
+            if (renderer.getPixelRatio() === ratio) return;
+            renderer.setPixelRatio(ratio);
             if (host.clientWidth && host.clientHeight) renderer.setSize(host.clientWidth, host.clientHeight, false);
             invalidate();
         };
@@ -192,10 +192,10 @@ export default function GarmentPreview(props: Props) {
         orbit.minPolarAngle = Math.PI * .15;
         orbit.maxPolarAngle = Math.PI * .8;
         orbit.update();
-        scene.add(new AmbientLight('#ffffff', .7));
-        const key = new DirectionalLight('#ffffff', 1.8);
+        scene.add(new AmbientLight(smallScreen ? '#ffffff' : '#fff5e4', smallScreen ? .7 : .55));
+        const key = new DirectionalLight(smallScreen ? '#ffffff' : '#fff1dc', smallScreen ? 1.8 : 2);
         key.position.set(-2.2, 4.5, 4);
-        const fill = new DirectionalLight('#ffffff', .6);
+        const fill = new DirectionalLight(smallScreen ? '#ffffff' : '#d6e4ff', smallScreen ? .6 : .8);
         fill.position.set(3, .4, -4);
         scene.add(key, fill);
         const model = new Group();
@@ -284,7 +284,6 @@ export default function GarmentPreview(props: Props) {
             lookAtSide: side => turn(side === 'back' ? Math.PI : 0),
             setEditing: () => { orbit.enabled = !smallScreen; },
             invalidate, mobile: smallScreen,
-            isInteracting: () => interacting,
             setInteractionQuality,
             artworkCanvas, scratchCanvas,
             rotateQuarter: direction => turn(Math.atan2(camera.position.x, camera.position.z) + direction * Math.PI / 2),
@@ -372,7 +371,6 @@ export default function GarmentPreview(props: Props) {
             dragging = undefined;
             orbit.enabled = !smallScreen;
             setInteractionQuality(false);
-            setQualityVersion(version => version + 1);
             if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
         }
         element.addEventListener('pointerdown', start, true);
@@ -482,26 +480,45 @@ export default function GarmentPreview(props: Props) {
             });
             const artwork = viewer.artworkCanvas;
             const scratch = viewer.scratchCanvas;
-            const textureResolution = viewer.mobile
-                ? previewTextureResolution(viewer.isInteracting())
-                : 1400;
+            // Keep GPU artwork dimensions stable throughout a drag. Only framebuffer quality
+            // adapts to interaction; resizing an uploaded texture causes artifacts on some mobile GPUs.
+            const textureResolution = 1400;
             if (wrap) {
                 const area = getArea(draft, draft.product, draft.side);
                 const ratio = draft.product === 'shirt'
                     ? PRINTFUL_1414_COMPOSITION.width / PRINTFUL_1414_COMPOSITION.height
                     : area[2] * 2 / area[3];
-                artwork.width = textureResolution;
-                artwork.height = Math.round(artwork.width / ratio);
+                const wrapWidth = 2048;
+                const wrapHeight = Math.round(wrapWidth / ratio);
+                if (artwork.width !== wrapWidth) artwork.width = wrapWidth;
+                if (artwork.height !== wrapHeight) artwork.height = wrapHeight;
                 drawLayers(artwork, wrapLayers, viewer.images, scratch, undefined, true);
             }
             for (const surface of viewer.surfaces) {
                 const geometry = surface.mesh.geometry;
                 geometry.setAttribute('uv', geometry.getAttribute(wrap ? 'wrapUv' : 'flatUv'));
-                surface.texture.wrapS = wrap ? RepeatWrapping : ClampToEdgeWrapping;
                 const target = surface.texture.image as HTMLCanvasElement;
-                const flatResolution = textureResolution;
-                if (target.width !== (wrap ? artwork.width : flatResolution)) target.width = wrap ? artwork.width : flatResolution;
-                if (target.height !== (wrap ? artwork.height : flatResolution)) target.height = wrap ? artwork.height : flatResolution;
+                const targetWidth = wrap ? artwork.width : textureResolution;
+                const targetHeight = wrap ? artwork.height : textureResolution;
+                const wrapS = wrap ? RepeatWrapping : ClampToEdgeWrapping;
+                if (target.width !== targetWidth || target.height !== targetHeight) {
+                    // A print-mode change needs new texture storage; never resize a live GPU texture.
+                    const old = surface.texture;
+                    target.width = targetWidth; target.height = targetHeight;
+                    const replacement = new CanvasTexture(target);
+                    replacement.colorSpace = old.colorSpace;
+                    replacement.anisotropy = old.anisotropy;
+                    replacement.minFilter = old.minFilter;
+                    replacement.magFilter = old.magFilter;
+                    replacement.generateMipmaps = old.generateMipmaps;
+                    replacement.wrapS = wrapS;
+                    surface.texture = replacement;
+                    surface.mesh.material.map = replacement;
+                    surface.mesh.material.needsUpdate = true;
+                    old.dispose();
+                } else {
+                    surface.texture.wrapS = wrapS;
+                }
                 const context = target.getContext('2d')!;
                 context.fillStyle = draft.colors[draft.product] ?? COLORS[0];
                 context.fillRect(0, 0, target.width, target.height);
@@ -510,8 +527,10 @@ export default function GarmentPreview(props: Props) {
                 } else {
                     const [left, top, width, height] = getArea(draft, draft.product, surface.side);
                     const scale = target.width / 520;
-                    artwork.width = Math.max(1, Math.round(width * scale));
-                    artwork.height = Math.max(1, Math.round(height * scale));
+                    const artworkWidth = Math.max(1, Math.round(width * scale));
+                    const artworkHeight = Math.max(1, Math.round(height * scale));
+                    if (artwork.width !== artworkWidth) artwork.width = artworkWidth;
+                    if (artwork.height !== artworkHeight) artwork.height = artworkHeight;
                     drawLayers(artwork, draft.designs[`${draft.product}:${surface.side}`] ?? [], viewer.images, scratch, undefined, false);
                     if (draft.product === 'mug' || draft.product === 'tote') {
                         context.save();
@@ -527,7 +546,7 @@ export default function GarmentPreview(props: Props) {
             setArtworkError(results.some(result => result.status === 'rejected'));
         }).catch(() => { if (current) setArtworkError(true); });
         return () => { current = false; };
-        }, [draft, qualityVersion]);
+    }, [draft]);
 
     return (
         <div className={styles.model}>
