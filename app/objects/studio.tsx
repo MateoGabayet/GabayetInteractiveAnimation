@@ -77,8 +77,15 @@ function StencilTile({ asset, onAdd, disabled, onPointerDown, onPointerMove, onP
 export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly = true }: { initialDraft?: Draft; sourceNumber?: string; previewOnly?: boolean }) {
     const [history, dispatch] = useReducer(historyReducer, { past: [], present: initialDraft ?? newStudioDraft(), future: [] });
     const draft = history.present;
+    const touchEdit = useRef<string | undefined>(undefined);
+    const touchEditSequence = useRef(0);
+    function beginTouchEdit(pointerType: string) {
+        if (pointerType === 'touch' || pointerType === 'pen') touchEdit.current = `touch-gesture:${++touchEditSequence.current}`;
+    }
+    function endTouchEdit() { touchEdit.current = undefined; }
     function setDraft(update: Draft | ((previous: Draft) => Draft), group?: string) {
-        dispatch({ type: 'edit', update, group, time: Date.now() });
+        const gesture = group ? touchEdit.current : undefined;
+        dispatch({ type: 'edit', update, group: gesture ?? group, continuous: Boolean(gesture), time: Date.now() });
     }
     const [archive, setArchive] = useState(STENCILS);
     const [buttonStencil, setButtonStencil] = useState<string>();
@@ -261,7 +268,8 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     }
 
     function updateLayer(id: string, changes: Partial<Layer>) {
-        editLayers(previous => previous.map(layer => layer.id === id ? { ...layer, ...changes } : layer), id + Object.keys(changes).join());
+        editLayers(previous => previous.map(layer => layer.id === id ? { ...layer, ...changes } : layer),
+            phoneLayout && !touchEdit.current ? undefined : id + Object.keys(changes).join());
     }
 
     function addLayer(asset: string, position?: DropPoint) {
@@ -514,6 +522,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
         setSelected(hit?.id);
         if (!hit) return;
         event.currentTarget.setPointerCapture(event.pointerId);
+        beginTouchEdit(event.pointerType);
         let offsetX = position.x - hit.x;
         if (wrapped) offsetX -= Math.round(offsetX / 100) * 100;
         drag.current = { pointer: event.pointerId, id: hit.id, offsetX, offsetY: position.y - hit.y };
@@ -726,7 +735,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                     </div>
                     <div className={styles.previewSurface} ref={previewDropTarget}>
                     {show3D ? <GarmentPreview draft={draft} selected={selected} dropResolver={dropResolver}
-                        onSelect={setSelected} onChange={updateLayer}
+                        onSelect={setSelected} onChange={updateLayer} onEditStart={beginTouchEdit} onEditEnd={endTouchEdit}
                         onSide={side => setDraft(previous => ({ ...previous, side }))} /> : <div className={`${styles.stage} ${wrapped ? styles.wrapStage : ''}`}
                             style={wrapped ? { aspectRatio: `${width} / ${height}`, '--wrap-ratio': width / height } as CSSProperties : undefined}>
                         {!wrapped && <svg viewBox="0 0 520 520" role="img" aria-label={`Flat ${product.label} mockup, ${draft.side}`}>
@@ -741,7 +750,9 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                             style={wrapped ? { inset: 0, width: '100%', height: '100%' }
                                 : { left: `${left / 5.2}%`, top: `${top / 5.2}%`, width: `${width / 5.2}%`, height: `${height / 5.2}%` }}
                             onPointerDown={startDrag} onPointerMove={moveDrag}
-                            onLostPointerCapture={() => { drag.current = null; }} />
+                            onPointerUp={() => { drag.current = null; endTouchEdit(); }}
+                            onPointerCancel={() => { drag.current = null; endTouchEdit(); }}
+                            onLostPointerCapture={() => { drag.current = null; endTouchEdit(); }} />
                     </div>}
                     </div>
                     <div className={styles.options}>
@@ -874,6 +885,8 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                             <label key={key}>
                                 <span>{label} <span aria-hidden="true">{active[key]}{unit}</span></span>
                                 <input type="range" aria-label={label} min={min} max={max} value={active[key]}
+                                    onPointerDown={event => beginTouchEdit(event.pointerType)} onPointerUp={endTouchEdit}
+                                    onPointerCancel={endTouchEdit} onLostPointerCapture={endTouchEdit}
                                     onChange={event => updateLayer(active.id, { [key]: event.target.valueAsNumber })} />
                             </label>
                         ))}
@@ -895,7 +908,9 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                                 <label key={key}>
                                     <span>{label} <span aria-hidden="true">{active[key]}%</span></span>
                                     <input type="range" aria-label={label} min={0} max={100} value={active[key]}
-                                        onChange={event => updateLayer(active.id, { [key]: event.target.valueAsNumber })} />
+                                        onPointerDown={event => beginTouchEdit(event.pointerType)} onPointerUp={endTouchEdit}
+                                    onPointerCancel={endTouchEdit} onLostPointerCapture={endTouchEdit}
+                                    onChange={event => updateLayer(active.id, { [key]: event.target.valueAsNumber })} />
                                 </label>
                             ))}
                         </details>

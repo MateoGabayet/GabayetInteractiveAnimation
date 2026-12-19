@@ -198,7 +198,7 @@ export function readDraft(raw: string, assets: Set<string>): Draft {
 
 export type History = { past: Draft[]; present: Draft; future: Draft[]; group?: string; time?: number };
 export type HistoryAction =
-    | { type: 'edit'; update: Draft | ((draft: Draft) => Draft); group?: string; time: number }
+    | { type: 'edit'; update: Draft | ((draft: Draft) => Draft); group?: string; time: number; continuous?: boolean }
     | { type: 'undo' }
     | { type: 'redo' }
     | { type: 'restore'; draft: Draft };
@@ -215,7 +215,8 @@ export function historyReducer(history: History, action: HistoryAction): History
     }
     const present = typeof action.update === 'function' ? action.update(history.present) : action.update;
     if (present === history.present) return history;
-    const grouped = action.group && action.group === history.group && action.time - (history.time ?? 0) < 400;
+    const grouped = history.past.length > 0 && action.group && action.group === history.group
+        && (action.continuous || action.time - (history.time ?? 0) < 400);
     return {
         past: grouped ? history.past : [...history.past, history.present].slice(-60),
         present, future: [], group: action.group, time: action.time,

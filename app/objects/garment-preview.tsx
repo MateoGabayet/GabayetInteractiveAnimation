@@ -32,6 +32,8 @@ type Props = {
     draft: Draft; selected?: string;
     onSelect: (id: string | undefined) => void;
     onChange: (id: string, changes: Partial<Layer>) => void;
+    onEditStart?: (pointerType: string) => void;
+    onEditEnd?: () => void;
     onSide: (side: Side) => void;
     compact?: boolean;
     dynamicCloth?: boolean;
@@ -348,6 +350,7 @@ export default function GarmentPreview(props: Props) {
             element.setPointerCapture(event.pointerId);
             if (!hit.wrapped && state.draft.side !== hit.side) state.onSide(hit.side);
             state.onSelect(picked.id);
+            state.onEditStart?.(event.pointerType);
             pendingMove = undefined; lastMove = 0;
             dragging = { pointer: event.pointerId, id: picked.id, side: hit.side, offsetX: hit.x - picked.x, offsetY: hit.y - picked.y };
         }
@@ -369,6 +372,7 @@ export default function GarmentPreview(props: Props) {
             if (event.type === 'pointerup' && pendingMove) latest.current.onChange(dragging.id, pendingMove);
             pendingMove = undefined;
             dragging = undefined;
+            latest.current.onEditEnd?.();
             orbit.enabled = !smallScreen;
             setInteractionQuality(false);
             if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
@@ -426,6 +430,7 @@ export default function GarmentPreview(props: Props) {
         });
         invalidate();
         return () => {
+            if (dragging) latest.current.onEditEnd?.();
             if (resolver?.current === resolveDrop) resolver.current = null;
             controller.current = null;
             observer.disconnect();
