@@ -16,6 +16,7 @@ import styles from './studio.module.css';
 import SavedDesignThumbnail from './saved-design-thumbnail';
 import ManufacturingPreview from './manufacturing-preview';
 import Checkout from './checkout';
+import { createShareCard } from './share-card';
 
 const PAGE_SIZE = 8;
 const MOBILE_PAGE_SIZE = 4;
@@ -105,6 +106,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     const [savedPage, setSavedPage] = useState(0);
     const savedPageCount = Math.max(1, Math.ceil(savedDesigns.length / SAVED_PAGE_SIZE));
     const [exporting, setExporting] = useState(false);
+    const [sharing, setSharing] = useState(false);
     const [manufacturingOpen, setManufacturingOpen] = useState(false);
     const [checkoutOpen, setCheckoutOpen] = useState(false);
     const [checkoutResult, setCheckoutResult] = useState<'success' | 'cancelled' | null>(null);
@@ -565,6 +567,40 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
         }
     }
 
+    async function getShareCard() {
+        setSharing(true);
+        try { return await createShareCard(draft); }
+        catch { setStatus('Share card creation failed. Your design remains open.'); return null; }
+        finally { setSharing(false); }
+    }
+
+    async function downloadShareCard() {
+        const blob = await getShareCard();
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'gabayet-objects-share-card.png';
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setStatus('Share card downloaded.');
+    }
+
+    async function shareNative() {
+        const blob = await getShareCard();
+        if (!blob) return;
+        const file = new File([blob], 'gabayet-objects-share-card.png', { type: 'image/png' });
+        if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+            try { await navigator.share({ title: 'GABAYET Objects', text: 'A composition from the GABAYET Objects studio.', files: [file] }); setStatus('Share sheet opened.'); }
+            catch (error) { if (error instanceof DOMException && error.name === 'AbortError') return; setStatus('Native sharing was unavailable. Download the share card instead.'); }
+        } else setStatus('Native sharing is unavailable on this device. Download the share card instead.');
+    }
+
+    async function copyStudioLink() {
+        try { await navigator.clipboard.writeText(`${window.location.origin}/objects`); setStatus('Studio link copied.'); }
+        catch { setStatus('The studio link could not be copied.'); }
+    }
+
     return (
         <main className={`${styles.shell} ${styles.editorShell}`}
             style={{ '--button-stencil': buttonStencil ?? 'none' } as CSSProperties}>
@@ -593,6 +629,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                         dispatch({ type: 'redo' }); setStatus('Change restored.');
                     }}>Reverse · Redo</button>
                     <button onClick={save}>Save private design</button>
+                    <button onClick={shareNative} disabled={!layers.length || sharing}>{sharing ? 'Preparing share…' : 'Share card'}</button>
                     {founderAuthenticated && <Link className={styles.publishLink} href="/objects/founder" target="_blank" rel="noopener noreferrer"
                         title="Choose a saved design and explicitly publish it">Publish to archive ↗</Link>}
                     {previewOnly ? <button disabled title="Purchases open after physical quality approval">Orders closed</button> : <button className={styles.orderButton} onClick={() => setCheckoutOpen(true)} disabled={!layers.length}>Order this T-shirt</button>}
@@ -612,6 +649,9 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                         <Link href="/gallery">SVG gallery</Link>
                         <Link href="/objects/archive">Collective Archive</Link>
                         <button type="button" onClick={download} disabled={!layers.length || exporting}>{exporting ? 'Exporting…' : 'Export PNG'}</button>
+                        <button type="button" onClick={shareNative} disabled={!layers.length || sharing}>{sharing ? 'Preparing share…' : 'Share card'}</button>
+                        <button type="button" onClick={downloadShareCard} disabled={!layers.length || sharing}>Download share card</button>
+                        <button type="button" onClick={copyStudioLink}>Copy studio link</button>
                         {founderAuthenticated && <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish ↗</Link>}
                         {founderAuthenticated && <button type="button" onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Inspect files</button>}
                     </div>

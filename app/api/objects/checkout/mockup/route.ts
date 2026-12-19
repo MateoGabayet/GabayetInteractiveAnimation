@@ -1,4 +1,5 @@
 import { createStoredDevelopmentMockupPreview, readDevelopmentMockupTask } from '../../../../../lib/printful-mockup-server';
+import { objectsPreviewOnly, previewDisabledResponse } from '../../../../../lib/objects-release-mode';
 
 export const runtime = 'nodejs';
 
@@ -15,6 +16,7 @@ function status(error: unknown) {
 }
 
 export async function POST(request: Request) {
+    if (objectsPreviewOnly()) return previewDisabledResponse();
     try {
         const form = await request.formData();
         const productId = Number(form.get('productId'));
@@ -41,6 +43,7 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
+    if (objectsPreviewOnly()) return previewDisabledResponse();
     try {
         const taskKey = new URL(request.url).searchParams.get('taskKey') ?? '';
         return Response.json(await readDevelopmentMockupTask(taskKey));

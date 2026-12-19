@@ -1,8 +1,10 @@
 import { getCheckoutCatalog } from '../../../../../lib/checkout-server';
+import { objectsPreviewOnly, previewDisabledResponse } from '../../../../../lib/objects-release-mode';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
+    if (objectsPreviewOnly()) return previewDisabledResponse();
     try {
         const catalog = await getCheckoutCatalog();
         const products = catalog.products.map(product => ({

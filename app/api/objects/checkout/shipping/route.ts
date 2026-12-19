@@ -1,8 +1,10 @@
 import { getShippingQuote } from '../../../../../lib/checkout-server';
+import { objectsPreviewOnly, previewDisabledResponse } from '../../../../../lib/objects-release-mode';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
+    if (objectsPreviewOnly()) return previewDisabledResponse();
     try {
         if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') return Response.json({ error: 'A JSON request is required.' }, { status: 415 });
         const input = await request.json() as { productId?: number; variantId?: number; destination?: { countryCode?: string; stateCode?: string; city?: string; postalCode?: string } };
