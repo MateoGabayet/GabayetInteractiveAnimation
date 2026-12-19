@@ -633,20 +633,20 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                     </button>
                 </div>
                 <div className={`${styles.actions} ${styles.desktopHeaderActions}`}>
-                    <button disabled={!history.past.length} title="Undo the last change" aria-label="Undo" onClick={() => {
+                    <button type="button" className={styles.shareIconButton} disabled={!history.past.length} title="Undo the last change" aria-label="Undo" onClick={() => {
                         dispatch({ type: 'undo' }); setStatus('Change undone.');
-                    }}>Back · Undo</button>
-                    <button disabled={!history.future.length} title="Redo the last undone change" aria-label="Redo" onClick={() => {
+                    }}><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M9 5 3 11l6 6M3 11h10a7 7 0 0 1 7 7"/></svg></button>
+                    <button type="button" className={styles.shareIconButton} disabled={!history.future.length} title="Redo the last undone change" aria-label="Redo" onClick={() => {
                         dispatch({ type: 'redo' }); setStatus('Change restored.');
-                    }}>Reverse · Redo</button>
-                    <button onClick={save}>Save private design</button>
+                    }}><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m15 5 6 6-6 6m6-6H11a7 7 0 0 0-7 7"/></svg></button>
+                    <button type="button" className={styles.shareIconButton} onClick={save} title="Save private design" aria-label="Save private design"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2ZM7 3v6h10V3M7 21v-8h10v8"/></svg></button>
                     <button type="button" className={styles.shareIconButton} onClick={shareNative} disabled={!layers.length || sharing} aria-label={sharing ? 'Preparing share card' : 'Share design'} title={sharing ? 'Preparing share card' : 'Share design'} aria-busy={sharing}><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V3m-4 4 4-4 4 4M8 9H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1h-3"/></svg></button>
                     {founderAuthenticated && <Link className={styles.publishLink} href="/objects/founder" target="_blank" rel="noopener noreferrer"
                         title="Choose a saved design and explicitly publish it">Publish to archive ↗</Link>}
                     {previewOnly ? <button disabled title="Purchases open after physical quality approval">Orders closed</button> : <button className={styles.orderButton} onClick={() => setCheckoutOpen(true)} disabled={!layers.length}>Order this T-shirt</button>}
                     <button className={styles.primary} onClick={download} disabled={!layers.length || exporting}
                         title={wrapped ? 'Export continuous wrap artwork; manufacturing requires separate panel files.' : 'Export transparent artwork; manufacturing requires supplier-specific dimensions.'}>
-                        {exporting ? 'Exporting…' : 'Export artwork PNG'}
+                        {exporting ? 'Exporting…' : 'Export PNG'}
                     </button>
                     {founderAuthenticated && <button onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Manufacturing files · inspection</button>}
                 </div>
