@@ -682,3 +682,8 @@
 
 .previewModeLabel { font-size: 10px; font-weight: 600; color: #59554c; white-space: nowrap; }
 @media (max-width:560px) { .editorShell .previewModeLabel { display: block; font-size: 9px; } .editorShell .editorIdentity { gap: 3px; } }
+
+/* Explicit fixed-angle controls for touch devices. */
+.fixedAngleControls { display: flex; justify-content: center; align-items: center; gap: 4px; flex: none; padding: 2px 0; }
+.editorShell .fixedAngleControls button { min-width: 44px; min-height: 44px; padding: 4px 8px; font-size: 12px; }
+.editorShell .archive .tiles button, .editorShell .archive .tiles canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

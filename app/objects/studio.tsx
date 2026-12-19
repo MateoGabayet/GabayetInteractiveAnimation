@@ -5,7 +5,7 @@ import type { CSSProperties, MouseEvent, PointerEvent } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { ASSET_IDS, colorStencil, loadStencil, STENCILS } from '../../lib/assets';
-import { COLORS, DRAFT_KEY, EMPTY_DRAFT, INKS, MAX_LAYERS, MAX_WRAP_LAYERS, MAX_SCALE, MIN_AREA_SIZE, PRODUCTS, fitArea, getArea, getCoverage, getWrapLayers, historyReducer, withCoverage } from './design';
+import { COLORS, DRAFT_KEY, EMPTY_DRAFT, INKS, MAX_LAYERS, MAX_WRAP_LAYERS, MAX_SCALE, MIN_AREA_SIZE, PRODUCTS, fitArea, getArea, getCoverage, getWrapLayers, historyReducer, withCoverage, newStudioDraft } from './design';
 import { LOCAL_DESIGNS_KEY, MAX_LOCAL_DESIGNS, appendLocalDesign, readLocalDesigns } from './design';
 import type { Area, Coverage, Draft, Layer, LocalDesign, Side } from './design';
 import { drawLayers, exportArtwork, layerBox } from './render';
@@ -74,7 +74,7 @@ function StencilTile({ asset, onAdd, disabled, onPointerDown, onPointerMove, onP
 }
 
 export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly = true }: { initialDraft?: Draft; sourceNumber?: string; previewOnly?: boolean }) {
-    const [history, dispatch] = useReducer(historyReducer, { past: [], present: initialDraft ?? EMPTY_DRAFT, future: [] });
+    const [history, dispatch] = useReducer(historyReducer, { past: [], present: initialDraft ?? newStudioDraft(), future: [] });
     const draft = history.present;
     function setDraft(update: Draft | ((previous: Draft) => Draft), group?: string) {
         dispatch({ type: 'edit', update, group, time: Date.now() });
@@ -139,7 +139,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     const viewKey = `${draft.product}:${wrapped ? 'wrap' : 'flat'}`;
     // A continuous print is easier to understand on the object itself.
     // Manual view choices last until the product or wrap mode changes.
-    const show3D = viewOverride?.key === viewKey ? viewOverride.show3D : wrapped;
+    const show3D = viewOverride?.key === viewKey ? viewOverride.show3D : true;
     const [left, top, areaWidth, height] = getArea(draft, draft.product, draft.side);
     const width = wrapped ? areaWidth * 2 : areaWidth;
     const path = draft.side === 'back' && draft.product === 'shirt' ? PRODUCTS.shirt.back : product.path;
@@ -271,7 +271,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
         const targetLayers = targetWrapped ? getWrapLayers(draft, draft.product) : draft.designs[targetPlacement] ?? EMPTY_LAYERS;
         const limit = targetWrapped ? MAX_WRAP_LAYERS : MAX_LAYERS;
         if (targetLayers.length >= limit) return;
-        const layer = { id: crypto.randomUUID(), asset, color: INKS[targetLayers.length % INKS.length], x: position?.x ?? 50, y: position?.y ?? 50, size: 58, rotation: 0 };
+        const layer = { id: crypto.randomUUID(), asset, color: INKS[targetLayers.length % INKS.length], x: position?.x ?? (targetWrapped && show3D ? (side === 'front' ? 25 : 75) : 50), y: position?.y ?? 50, size: 58, rotation: 0 };
         // One history edit, including a side change if the drop lands on the other side.
         setStatus('');
         setDraft(previous => targetWrapped ? {
@@ -300,6 +300,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     function startStencilDrag(event: PointerEvent<HTMLButtonElement>, asset: string) {
         if (!event.isPrimary || event.button !== 0 || atLimit) return;
         suppressStencilClick.current = false;
+        event.stopPropagation();
         event.currentTarget.setPointerCapture(event.pointerId);
         stencilDrag.current = { pointer: event.pointerId, asset, moved: false, startX: event.clientX, startY: event.clientY };
     }
@@ -307,6 +308,8 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     function moveStencilDrag(event: PointerEvent<HTMLButtonElement>) {
         const moving = stencilDrag.current;
         if (!moving || moving.pointer !== event.pointerId) return;
+        event.preventDefault();
+        event.stopPropagation();
         if (!moving.moved && Math.hypot(event.clientX - moving.startX, event.clientY - moving.startY) <= 8) return;
         const ghost = stencilGhost.current;
         if (!moving.moved) {
@@ -329,7 +332,8 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
             ghost.hidden = false;
             ghost.style.left = `${event.clientX}px`;
             ghost.style.top = `${event.clientY}px`;
-            ghost.dataset.valid = String(Boolean(resolveStencilDrop(event.clientX, event.clientY)));
+            // Raycast only at release; repeatedly intersecting the full mesh on phones is expensive.
+            ghost.dataset.valid = 'false';
         }
     }
 
@@ -337,6 +341,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
         const moving = stencilDrag.current;
         if (!moving || moving.pointer !== event.pointerId) return;
         stencilDrag.current = null;
+        event.stopPropagation();
         hideStencilGhost();
         if (moving.moved) {
             suppressStencilClick.current = true;

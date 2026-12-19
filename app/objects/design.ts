@@ -89,6 +89,12 @@ export type Draft = {
 
 export const EMPTY_DRAFT: Draft = { product: 'shirt', side: 'front', colors: {}, designs: {} };
 
+// A new studio starts with the immersive garment. Saved designs keep their original coverage.
+export function newStudioDraft(): Draft {
+    return { ...EMPTY_DRAFT, colors: {}, designs: {}, wraps: { shirt: [] },
+        coverages: { 'shirt:front': 'all-over', 'shirt:back': 'all-over' }, methods: { shirt: 'all-over' } };
+}
+
 export function getCoverage(draft: Draft, product: Product, side: Side): Coverage {
     if (draft.coverages?.[`${product}:front`] === 'all-over' || draft.coverages?.[`${product}:back`] === 'all-over') return 'all-over';
     const key: Placement = `${product}:${side}`;
