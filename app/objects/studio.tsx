@@ -72,7 +72,7 @@ function StencilTile({ asset, onAdd, disabled, onPointerDown, onPointerMove, onP
     );
 }
 
-export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialDraft?: Draft; sourceNumber?: string }) {
+export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly = true }: { initialDraft?: Draft; sourceNumber?: string; previewOnly?: boolean }) {
     const [history, dispatch] = useReducer(historyReducer, { past: [], present: initialDraft ?? EMPTY_DRAFT, future: [] });
     const draft = history.present;
     function setDraft(update: Draft | ((previous: Draft) => Draft), group?: string) {
@@ -112,6 +112,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
     const [founderAuthenticated, setFounderAuthenticated] = useState<boolean | null>(null);
     const [preview, setPreview] = useState({ images: new Map<string, HTMLImageElement>(), failed: false });
     useEffect(() => {
+        if (previewOnly) return;
         const checkout = new URLSearchParams(window.location.search).get('checkout');
         if (checkout === 'success' || checkout === 'cancelled') {
             setCheckoutResult(checkout);
@@ -570,6 +571,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
             <header className={styles.header}>
                 <div className={styles.editorIdentity}>
                     <h1>GABAYET <em>Objects</em></h1>
+                    {previewOnly && <span className={styles.previewModeLabel}>Creative preview · Orders closed</span>}
                     <nav className={styles.archiveNav} aria-label="Objects navigation">
                         <Link href="/gallery">SVG gallery</Link>
                         <Link href="/objects/archive">Collective Archive</Link>
@@ -593,7 +595,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                     <button onClick={save}>Save private design</button>
                     {founderAuthenticated && <Link className={styles.publishLink} href="/objects/founder" target="_blank" rel="noopener noreferrer"
                         title="Choose a saved design and explicitly publish it">Publish to archive ↗</Link>}
-                    <button className={styles.orderButton} onClick={() => setCheckoutOpen(true)} disabled={!layers.length}>Order this T-shirt</button>
+                    {previewOnly ? <button disabled title="Purchases open after physical quality approval">Orders closed</button> : <button className={styles.orderButton} onClick={() => setCheckoutOpen(true)} disabled={!layers.length}>Order this T-shirt</button>}
                     <button className={styles.primary} onClick={download} disabled={!layers.length || exporting}
                         title={wrapped ? 'Export continuous wrap artwork; manufacturing requires separate panel files.' : 'Export transparent artwork; manufacturing requires supplier-specific dimensions.'}>
                         {exporting ? 'Exporting…' : 'Export artwork PNG'}
@@ -603,7 +605,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
             </header>
             <div className={styles.mobileActionBar} aria-label="Primary mobile actions">
                 <button type="button" onClick={save}>Save</button>
-                <button type="button" className={styles.orderButton} onClick={() => setCheckoutOpen(true)} disabled={!layers.length}>Order</button>
+                {previewOnly ? <button type="button" onClick={download} disabled={!layers.length || exporting}>{exporting ? 'Exporting…' : 'Export PNG'}</button> : <button type="button" className={styles.orderButton} onClick={() => setCheckoutOpen(true)} disabled={!layers.length}>Order</button>}
                 <details className={styles.mobileTools}>
                     <summary aria-label="More studio tools">More</summary>
                     <div className={styles.mobileToolsPanel}>
@@ -850,8 +852,8 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
             <details className={styles.savedDesigns} open={savedOpen} onToggle={event => setSavedOpen(event.currentTarget.open)}>
                 <summary>My designs · {savedDesigns.length}</summary>
                 <p>Private drafts saved in this browser only. Nothing is published automatically.</p>
-                {founderAuthenticated ? <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish a saved composition ↗</Link>
-                    : <Link className={styles.founderSignIn} href="/objects/founder" target="_blank" rel="noopener noreferrer">Founder sign-in ↗</Link>}
+                {!previewOnly && (founderAuthenticated ? <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish a saved composition ↗</Link>
+                    : <Link className={styles.founderSignIn} href="/objects/founder" target="_blank" rel="noopener noreferrer">Founder sign-in ↗</Link>)}
                 {savedOpen && (savedDesigns.length === 0 ? <p>Save a design to keep an editable copy here.</p> : (
                     <>
                         <ol reversed start={savedDesigns.length - savedPage * SAVED_PAGE_SIZE}>
@@ -882,7 +884,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber }: { initialD
                 <canvas ref={stencilGhostCanvas} />
             </div>
             {manufacturingOpen && founderAuthenticated && <ManufacturingPreview draft={draft} onClose={() => setManufacturingOpen(false)} />}
-            {checkoutOpen && <Checkout draft={draft} result={checkoutResult} orderId={checkoutOrderId} onClose={() => { setCheckoutOpen(false); setCheckoutResult(null); setCheckoutOrderId(null); }} />}
+            {!previewOnly && checkoutOpen && <Checkout draft={draft} result={checkoutResult} orderId={checkoutOrderId} onClose={() => { setCheckoutOpen(false); setCheckoutResult(null); setCheckoutOrderId(null); }} />}
         </main>
     );
 }
