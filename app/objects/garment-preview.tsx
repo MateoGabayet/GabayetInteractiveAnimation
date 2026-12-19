@@ -127,7 +127,7 @@ export default function GarmentPreview(props: Props) {
         const host = container.current;
         if (!host) return;
         setFailure('');
-        const smallScreen = window.matchMedia('(max-width: 600px)').matches || (window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches);
+        const smallScreen = window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches;
         setTouchViewer(smallScreen);
         let renderer: WebGLRenderer;
         try {
@@ -139,8 +139,13 @@ export default function GarmentPreview(props: Props) {
         const deviceMemory = Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory);
         const memory = Number.isFinite(deviceMemory) ? deviceMemory : undefined;
         const hardware = navigator.hardwareConcurrency;
-        const restPixelRatio = adaptivePixelRatio(window.devicePixelRatio, memory, hardware, false);
-        const interactionPixelRatio = adaptivePixelRatio(window.devicePixelRatio, memory, hardware, true);
+        const desktopPixelRatio = Math.min(window.devicePixelRatio, 1.75);
+        const restPixelRatio = smallScreen
+            ? adaptivePixelRatio(window.devicePixelRatio, memory, hardware, false)
+            : desktopPixelRatio;
+        const interactionPixelRatio = smallScreen
+            ? adaptivePixelRatio(window.devicePixelRatio, memory, hardware, true)
+            : desktopPixelRatio;
         renderer.setPixelRatio(restPixelRatio);
         renderer.outputColorSpace = SRGBColorSpace;
         renderer.toneMapping = NoToneMapping;
@@ -477,7 +482,9 @@ export default function GarmentPreview(props: Props) {
             });
             const artwork = viewer.artworkCanvas;
             const scratch = viewer.scratchCanvas;
-            const textureResolution = previewTextureResolution(viewer.isInteracting());
+            const textureResolution = viewer.mobile
+                ? previewTextureResolution(viewer.isInteracting())
+                : 1400;
             if (wrap) {
                 const area = getArea(draft, draft.product, draft.side);
                 const ratio = draft.product === 'shirt'
