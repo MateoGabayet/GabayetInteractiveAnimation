@@ -121,7 +121,7 @@ export default function GarmentPreview(props: Props) {
         const host = container.current;
         if (!host) return;
         setFailure('');
-        const smallScreen = window.matchMedia('(max-width: 600px), (pointer: coarse)').matches;
+        const smallScreen = window.matchMedia('(max-width: 600px)').matches || (window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches);
         setTouchViewer(smallScreen);
         let renderer: WebGLRenderer;
         try {
@@ -149,14 +149,14 @@ export default function GarmentPreview(props: Props) {
         camera.position.set(0, .2, draft.product === 'hoodie' ? 8.5 : 6.1);
         const orbit = new OrbitControls(camera, element);
         orbit.enablePan = false;
-        orbit.enabled = !smallScreen && (compact || !editMode.current);
+        orbit.enabled = !smallScreen;
         orbit.enableDamping = false;
         orbit.enableZoom = !smallScreen;
-        orbit.rotateSpeed = .65;
+        orbit.rotateSpeed = smallScreen ? .65 : 1;
         // Fixed-angle controls on touch devices; never allow artwork gestures to orbit.
         let frame = 0;
         const invalidate = () => {
-            if (dynamicCloth || frame) return;
+            if (!smallScreen || dynamicCloth || frame) return;
             frame = requestAnimationFrame(() => { frame = 0; renderer.render(scene, camera); });
         };
         orbit.addEventListener('change', invalidate);
@@ -253,7 +253,7 @@ export default function GarmentPreview(props: Props) {
         controller.current = {
             surfaces, images, ceramic,
             lookAtSide: side => turn(side === 'back' ? Math.PI : 0),
-            setEditing: value => { orbit.enabled = !smallScreen && !value; },
+            setEditing: () => { orbit.enabled = !smallScreen; },
             invalidate, mobile: smallScreen,
             rotateQuarter: direction => turn(Math.atan2(camera.position.x, camera.position.z) + direction * Math.PI / 2),
         };
@@ -290,8 +290,8 @@ export default function GarmentPreview(props: Props) {
         if (resolver) resolver.current = resolveDrop;
         function start(event: PointerEvent) {
             if (!editMode.current || !event.isPrimary || event.button !== 0) return;
-            // Even a miss is an edit gesture, never a camera gesture.
-            event.stopImmediatePropagation();
+            // Touch editing must never orbit. Desktop retains its original mouse orbit on misses.
+            if (smallScreen) event.stopImmediatePropagation();
             const hit = hitSurface(event);
             if (!hit || hit.x < 0 || hit.x > 100 || hit.y < 0 || hit.y > 100) return;
             const state = latest.current;
@@ -337,7 +337,7 @@ export default function GarmentPreview(props: Props) {
             if (event.type === 'pointerup' && pendingMove) latest.current.onChange(dragging.id, pendingMove);
             pendingMove = undefined;
             dragging = undefined;
-            orbit.enabled = !smallScreen && !editMode.current;
+            orbit.enabled = !smallScreen;
             if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
         }
         element.addEventListener('pointerdown', start, true);
@@ -365,7 +365,7 @@ export default function GarmentPreview(props: Props) {
         let lastPolar = orbit.getPolarAngle();
         let wasMoving = false;
         let accumulated = 0;
-        if (dynamicCloth) renderer.setAnimationLoop(time => {
+        if (!smallScreen || dynamicCloth) renderer.setAnimationLoop(time => {
             const delta = last ? Math.max(.001, Math.min((time - last) / 1000, .05)) : .016;
             const azimuth = orbit.getAzimuthalAngle();
             const polar = orbit.getPolarAngle();
@@ -509,7 +509,7 @@ export default function GarmentPreview(props: Props) {
                             <path d="M25 5l4 1-1 4M7 27l-4-1 1-4" />
                         </svg>
                     </button>
-                    <span>{editing ? 'Edit artwork' : 'Rotate garment'}</span>
+                    <span>{editing ? 'Drag to edit · orbit' : 'Orbit mode'}</span>
                 </div>}
                 {!compact && <p className={`${styles.note} ${styles.previewDisclaimer}`}>{draft.product === 'shirt'
                     ? 'Interactive artwork preview · Printful panel and seam accuracy remains unverified'
