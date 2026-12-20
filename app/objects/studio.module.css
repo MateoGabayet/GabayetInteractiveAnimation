@@ -688,6 +688,56 @@
 .editorShell .layers .layerSelect { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .editorShell .layers .layerSelect:active { cursor: grabbing; }
 .layerGrip { display: inline-block; margin-right: 5px; font-size: 16px; vertical-align: middle; line-height: 1; opacity: .65; }
+
+/* Portrait phones use the editor as an app-like viewport. The existing archive and
+   inspector become drawers; the product preview remains the shared source of truth. */
+@media (max-width: 560px) and (orientation: portrait) {
+    .editorShell { height: 100dvh; min-height: 100dvh; overflow: hidden; overscroll-behavior: none; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .editorShell .mobileLegacyActions { display: none; }
+    .editorShell .mobileStudioBar { position: fixed; z-index: 35; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); left: 8px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 6px; border: 1px solid var(--object-line); background: #f9f6eef5; box-shadow: 0 8px 25px #33270f28; backdrop-filter: blur(12px); }
+    .editorShell .mobileStudioBar button { min-width: 0; min-height: 48px; padding: 7px 3px; font-size: 11px; font-weight: 700; }
+    .editorShell .mobileStudioBar button[aria-pressed="true"] { background: #232323; color: #f9f6ee; }
+    .editorShell .workspace { display: block; height: calc(100dvh - 112px); min-height: 0; overflow: hidden; }
+    .editorShell .product { display: flex; width: 100%; height: 100%; min-height: 0; padding: 4px 8px; overflow: hidden; }
+    .editorShell .product > :not(.previewSurface) { display: none; }
+    .editorShell .product > .previewSurface { display: grid; flex: 1; min-height: 0; place-items: center; }
+    .editorShell .product .model, .editorShell .product .modelViewport { height: 100%; min-height: 0; }
+    .editorShell .product .modelViewport { width: 100%; aspect-ratio: auto; }
+    .editorShell .product .stage { width: min(100%, 58dvh); max-height: 100%; }
+    .editorShell .product .wrapStage { width: 100%; }
+    .editorShell .archive, .editorShell .inspector { display: none; position: fixed; z-index: 34; right: 8px; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); left: 8px; max-height: min(62dvh, 460px); overflow: auto; border: 1px solid var(--object-line); background: #f9f6ee; box-shadow: 0 8px 25px #33270f28; }
+    .editorShell.mobileShapesOpen .archive, .editorShell.mobileLayersPanelOpen .inspector { display: flex; }
+    .editorShell .archive { flex-direction: column; padding: 10px; }
+    .editorShell .inspector { flex-direction: column; padding: 10px; }
+    .editorShell .mobileMenuPanel { display: none; position: fixed; z-index: 34; right: 8px; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); left: 8px; max-height: min(48dvh, 360px); overflow: auto; border: 1px solid var(--object-line); background: #f9f6ee; box-shadow: 0 8px 25px #33270f28; }
+    .editorShell.mobilePanelOpen:not(.mobileShapesOpen):not(.mobileLayersPanelOpen) .mobileMenuPanel { display: block; }
+    .mobileMenuContent { display: grid; gap: 12px; padding: 14px; }
+    .mobileMenuContent h2 { margin: 0; font: 400 24px Georgia, serif; }
+    .mobileMenuContent label { display: grid; gap: 5px; font-size: 12px; }
+    .mobileMenuContent select { min-height: 44px; padding: 8px; background: transparent; border: 1px solid var(--object-line); }
+    .mobileMenuGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .mobileMenuGrid > * { display: grid; place-items: center; min-height: 48px; padding: 8px 6px; border: 1px solid var(--object-line); text-decoration: none; }
+}
+
+/* Short landscape phones keep the preview in the centre with compact side panels. */
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 600px) {
+    .editorShell { height: 100dvh; min-height: 100dvh; overflow: hidden; overscroll-behavior: none; padding-bottom: 0; }
+    .editorShell .desktopHeaderActions, .editorShell .mobileLegacyActions, .editorShell .mobileStudioBar { display: none; }
+    .editorShell .mobileHistory { display: flex; align-items: center; gap: 2px; }
+    .editorShell .workspace { display: grid; grid-template-columns: minmax(150px, .72fr) minmax(0, 1.7fr) minmax(170px, .82fr); height: calc(100dvh - 70px); min-height: 0; overflow: hidden; }
+    .editorShell .archive, .editorShell .inspector { display: flex; grid-column: auto; grid-row: auto; min-height: 0; overflow: auto; padding: 8px; border-top: 0; }
+    .editorShell .archive { flex-direction: column; }
+    .editorShell .product { display: flex; min-height: 0; overflow: hidden; padding: 5px 8px; }
+    .editorShell .product > :not(.previewSurface) { flex-shrink: 0; }
+    .editorShell .product > .previewSurface { flex: 1; min-height: 0; display: grid; place-items: center; }
+    .editorShell .product .modelViewport { height: 100%; min-height: 0; aspect-ratio: auto; }
+    .editorShell .product .stage { width: min(100%, 54dvh); }
+    .editorShell .product .wrapStage { width: 100%; }
+    .editorShell .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+    .editorShell .tiles button { min-height: 0; padding: 3px; font-size: 9px; }
+    .editorShell .archive > input { min-height: 38px; }
+    .editorShell .pagination button, .editorShell .addRandom { min-height: 38px; padding: 5px 7px; }
+}
 .editorShell .layers li[data-dragging="true"] { opacity: .5; }
 .editorShell .layers li[data-drop-edge]::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: #fc5538; pointer-events: none; z-index: 2; }
 .editorShell .layers li[data-drop-edge="top"]::after { top: -2px; }

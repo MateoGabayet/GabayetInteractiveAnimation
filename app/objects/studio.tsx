@@ -42,6 +42,7 @@ const randomItem = <Item,>(items: readonly Item[]) => items[Math.floor(Math.rand
 const randomBetween = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
 const LAYOUT_POINTS = [[10, 12], [50, 9], [90, 14], [13, 48], [50, 51], [87, 55], [11, 86], [50, 91], [89, 87]];
 const GarmentPreview = dynamic(() => import('./garment-preview'), { ssr: false, loading: () => <p>Loading 3D preview…</p> });
+type MobilePanel = 'shapes' | 'colour' | 'layers' | 'product' | 'tools' | 'actions' | null;
 
 function StencilTile({ asset, onAdd, disabled, onPointerDown, onPointerMove, onPointerUp, onPointerCancel }: {
     asset: typeof STENCILS[number];
@@ -93,6 +94,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     const [viewOverride, setViewOverride] = useState<{ key: string; show3D: boolean } | null>(null);
     const [selected, setSelected] = useState<string>();
     const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
+    const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null);
     const [archiveOffset, setArchiveOffset] = useState(0);
     const [phoneLayout, setPhoneLayout] = useState(false);
     const pageSize = phoneLayout ? MOBILE_PAGE_SIZE : PAGE_SIZE;
@@ -623,7 +625,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     }
 
     return (
-        <main className={`${styles.shell} ${styles.editorShell}`}
+        <main className={`${styles.shell} ${styles.editorShell} ${mobilePanel ? styles.mobilePanelOpen : ''} ${mobilePanel === 'shapes' ? styles.mobileShapesOpen : ''} ${mobilePanel === 'layers' ? styles.mobileLayersPanelOpen : ''}`}
             style={{ '--button-stencil': buttonStencil ?? 'none' } as CSSProperties}>
             <header className={styles.header}>
                 <div className={styles.editorIdentity}>
@@ -641,6 +643,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                     <button type="button" aria-label="Redo" title="Redo" disabled={!history.future.length} onClick={() => { dispatch({ type: 'redo' }); setStatus('Change restored.'); }}>
                         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m16 5 5 5-5 5m5-5H11a6 6 0 0 0 0 12" /></svg>
                     </button>
+                    <BasketButton />
                 </div>
                 <div className={`${styles.actions} ${styles.desktopHeaderActions}`}>
                     <button type="button" className={styles.shareIconButton} disabled={!history.past.length} title="Undo the last change" aria-label="Undo" onClick={() => {
@@ -662,7 +665,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                     {founderAuthenticated && <button onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Manufacturing files · inspection</button>}
                 </div>
             </header>
-            <div className={styles.mobileActionBar} aria-label="Primary mobile actions">
+            <div className={`${styles.mobileActionBar} ${styles.mobileLegacyActions}`} aria-label="Primary mobile actions">
                 <button type="button" onClick={save}>Save</button>
                 {previewOnly ? <button type="button" className={styles.shareIconButton} onClick={shareNative} disabled={!layers.length || sharing} aria-label={sharing ? 'Preparing share card' : 'Share design'} title={sharing ? 'Preparing share card' : 'Share design'} aria-busy={sharing}><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V3m-4 4 4-4 4 4M8 9H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1h-3"/></svg></button> : <AddToBagButton draft={draft} />}
                 <BasketButton />
@@ -679,6 +682,15 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                         {founderAuthenticated && <button type="button" onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Inspect files</button>}
                     </div>
                 </details>
+            </div>
+            <div className={styles.mobileStudioBar} aria-label="Mobile studio controls">
+                {(['shapes', 'colour', 'layers', 'product', 'tools', 'actions'] as const).map(panel => <button key={panel} type="button" aria-pressed={mobilePanel === panel} onClick={() => setMobilePanel(current => current === panel ? null : panel)}>{panel[0].toUpperCase() + panel.slice(1)}</button>)}
+            </div>
+            <div className={styles.mobileMenuPanel} aria-live="polite">
+                {mobilePanel === 'colour' && <div className={styles.mobileMenuContent}><h2>Colour</h2><div className={styles.actions} aria-label="Product colour">{COLORS.map((color, index) => <button key={color} className={`${styles.swatch} ${styles.garmentSwatch}`} aria-label={COLOR_NAMES[index]} aria-pressed={(draft.colors[draft.product] ?? COLORS[0]) === color} onClick={() => setDraft({ ...draft, colors: { ...draft.colors, [draft.product]: color } })}><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M29 16 8 27l12 21 11-6v41h38V42l11 6 12-21-21-11Q50 29 29 16Z" fill={color} stroke="#282623" strokeWidth="3" strokeLinejoin="round" /><path d="M38 17Q50 29 62 17" fill="none" stroke="#282623" strokeWidth="2" /></svg></button>)}</div><p className={styles.note}>Select a layer to edit its ink colour in Layers.</p></div>}
+                {mobilePanel === 'product' && <div className={styles.mobileMenuContent}><h2>Product</h2><label>Print method<select value={coverage} onChange={event => chooseCoverage(event.target.value as Coverage)}>{(Object.keys(PRINT_CHOICES) as Coverage[]).map(choice => <option key={choice} value={choice}>{PRINT_CHOICES[choice].title}</option>)}</select></label><div className={styles.actions} role="group" aria-label="Product view"><button aria-pressed={show3D} onClick={() => setViewOverride({ key: viewKey, show3D: true })}>3D preview</button><button aria-pressed={!show3D} onClick={() => setViewOverride({ key: viewKey, show3D: false })}>Flat view</button></div>{!wrapped && <div className={styles.actions} role="group" aria-label="Print side"><button aria-pressed={draft.side === 'front'} onClick={() => setDraft({ ...draft, side: 'front' })}>Front</button><button aria-pressed={draft.side === 'back'} onClick={() => setDraft({ ...draft, side: 'back' })}>Back</button></div>}</div>}
+                {mobilePanel === 'tools' && <div className={styles.mobileMenuContent}><h2>Tools</h2><div className={styles.mobileMenuGrid}><Link href="/gallery">SVG gallery</Link><Link href="/objects/archive">Collective Archive</Link><button type="button" onClick={download} disabled={!layers.length || exporting}>{exporting ? 'Exporting…' : 'Export PNG'}</button><button type="button" onClick={downloadShareCard} disabled={!layers.length || sharing}>Download share card</button><button type="button" onClick={copyStudioLink}>Copy studio link</button></div></div>}
+                {mobilePanel === 'actions' && <div className={styles.mobileMenuContent}><h2>Actions</h2><div className={styles.mobileMenuGrid}><button type="button" onClick={save}>Save Design</button><AddToBagButton draft={draft} />{!previewOnly && <button type="button" onClick={shareNative} disabled={!layers.length || sharing}>Share design</button>}{founderAuthenticated && <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish to archive ↗</Link>}{founderAuthenticated && <button type="button" onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Inspect files</button>}</div></div>}
             </div>
             <p className={`${styles.saveStatus} ${status === 'Latest local design restored.' && !preview.failed ? styles.mobileRestoredStatus : ''}`} role="status">{status || (preview.failed ? 'Some stencils could not load.' : '')}</p>
             <div className={styles.workspace}>
