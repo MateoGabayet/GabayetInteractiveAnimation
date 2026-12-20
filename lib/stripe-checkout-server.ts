@@ -89,6 +89,11 @@ export function createStripeCheckoutHandlers(config: StripeConfig, dependencies:
         if (!response.ok) throw Object.assign(new Error('Private test-order storage could not be updated.'), { status: 503 });
     }
 
+    async function updateBasketOrder(id: string, values: Record<string, unknown>) {
+        const response = await supabase(`/rest/v1/objects_test_basket_orders?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(values) });
+        if (!response.ok) throw Object.assign(new Error('Private basket order storage could not be updated.'), { status: 503 });
+    }
+
     async function recordWebhookEvent(event: { id: string; type: string; orderId?: string }) {
         const response = await supabase('/rest/v1/objects_stripe_test_events', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ id: event.id, event_type: event.type, order_id: event.orderId ?? null }) });
         if (response.status === 409) return false;
@@ -172,13 +177,22 @@ export function createStripeCheckoutHandlers(config: StripeConfig, dependencies:
         const payload = await request.text();
         const signature = request.headers.get('stripe-signature') ?? '';
         if (!verifyStripeSignature(payload, signature, config.webhookSecret, Math.floor(now() / 1000))) return json({ error: 'Invalid webhook signature.' }, 400);
-        let event: { id?: string; type?: string; data?: { object?: { id?: string; payment_status?: string; amount_total?: number; metadata?: { order_id?: string }; total_details?: { amount_tax?: number } } } };
+        let event: { id?: string; type?: string; data?: { object?: { id?: string; payment_status?: string; amount_total?: number; currency?: string; metadata?: { order_id?: string; basket?: string }; total_details?: { amount_tax?: number } } } };
         try { event = JSON.parse(payload); } catch { return json({ error: 'Invalid webhook payload.' }, 400); }
         if (!event.id || !event.type) return json({ error: 'Invalid webhook event.' }, 400);
         const object = event.data?.object;
         const orderId = object?.metadata?.order_id;
         if (!(await recordWebhookEvent({ id: event.id, type: event.type, orderId }))) return json({ received: true, duplicate: true });
         if (!orderId || !object?.id) return json({ received: true });
+        if (object.metadata?.basket === 'true') {
+            const basketResponse = await supabase(`/rest/v1/objects_test_basket_orders?select=id,status,total_amount_cents,currency&id=eq.${encodeURIComponent(orderId)}&limit=1`);
+            if (!basketResponse.ok) throw Object.assign(new Error('Private basket order storage is unavailable.'), { status: 503 });
+            const basket = (await basketResponse.json() as Array<{ id: string; status: string; total_amount_cents: number; currency: string }>)[0];
+            const paid = event.type === 'checkout.session.completed' && object.payment_status === 'paid' && object.amount_total === basket?.total_amount_cents && object.currency === 'mxn' && basket.currency === 'MXN';
+            const status = paid ? 'paid' : event.type === 'checkout.session.expired' || event.type === 'checkout.session.async_payment_failed' ? 'failed' : null;
+            if (basket && status) await updateBasketOrder(orderId, { status, stripe_session_id: object.id, paid_at: paid ? new Date(now()).toISOString() : null });
+            return json({ received: true });
+        }
         const status = event.type === 'checkout.session.completed' && object.payment_status === 'paid' ? 'paid'
             : event.type === 'checkout.session.async_payment_succeeded' ? 'paid'
                 : event.type === 'checkout.session.expired' || event.type === 'checkout.session.async_payment_failed' ? 'failed' : null;

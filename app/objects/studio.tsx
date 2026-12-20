@@ -18,6 +18,7 @@ import ManufacturingPreview from './manufacturing-preview';
 import Checkout from './checkout';
 import { createShareCard } from './share-card';
 import { publicStudioUrl, shareCaption } from './share-card-layout';
+import { AddToBagButton } from './basket';
 
 const PAGE_SIZE = 8;
 const MOBILE_PAGE_SIZE = 4;
@@ -652,7 +653,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                     <button type="button" className={styles.shareIconButton} onClick={shareNative} disabled={!layers.length || sharing} aria-label={sharing ? 'Preparing share card' : 'Share design'} title={sharing ? 'Preparing share card' : 'Share design'} aria-busy={sharing}><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V3m-4 4 4-4 4 4M8 9H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1h-3"/></svg></button>
                     {founderAuthenticated && <Link className={styles.publishLink} href="/objects/founder" target="_blank" rel="noopener noreferrer"
                         title="Choose a saved design and explicitly publish it">Publish to archive ↗</Link>}
-                    {previewOnly ? <button disabled title="Purchases open after physical quality approval">Orders closed</button> : <button className={styles.orderButton} onClick={() => setCheckoutOpen(true)} disabled={!layers.length}>Order this T-shirt</button>}
+                    <AddToBagButton draft={draft} />
                     <button className={styles.primary} onClick={download} disabled={!layers.length || exporting}
                         title={wrapped ? 'Export continuous wrap artwork; manufacturing requires separate panel files.' : 'Export transparent artwork; manufacturing requires supplier-specific dimensions.'}>
                         {exporting ? 'Exporting…' : 'Export PNG'}
@@ -662,7 +663,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
             </header>
             <div className={styles.mobileActionBar} aria-label="Primary mobile actions">
                 <button type="button" onClick={save}>Save</button>
-                {previewOnly ? <button type="button" className={styles.shareIconButton} onClick={shareNative} disabled={!layers.length || sharing} aria-label={sharing ? 'Preparing share card' : 'Share design'} title={sharing ? 'Preparing share card' : 'Share design'} aria-busy={sharing}><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V3m-4 4 4-4 4 4M8 9H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1h-3"/></svg></button> : <button type="button" className={styles.orderButton} onClick={() => setCheckoutOpen(true)} disabled={!layers.length}>Order</button>}
+                {previewOnly ? <button type="button" className={styles.shareIconButton} onClick={shareNative} disabled={!layers.length || sharing} aria-label={sharing ? 'Preparing share card' : 'Share design'} title={sharing ? 'Preparing share card' : 'Share design'} aria-busy={sharing}><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V3m-4 4 4-4 4 4M8 9H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1h-3"/></svg></button> : <AddToBagButton draft={draft} />}
                 <details className={styles.mobileTools}>
                     <summary aria-label="More studio tools">More</summary>
                     <div className={styles.mobileToolsPanel}>

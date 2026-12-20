@@ -7,6 +7,7 @@ import { PRODUCTS, readPublicEntry } from '../design';
 import type { PublicEntry } from '../design';
 import SavedDesignThumbnail from '../saved-design-thumbnail';
 import styles from '../studio.module.css';
+import { useBasket } from '../basket';
 
 type ArchiveState = { kind: 'loading' | 'unconfigured' | 'error' | 'ready'; entries: PublicEntry[]; hasMore: boolean };
 const PAGE_SIZE = 12;
@@ -79,14 +80,15 @@ export default function Archive() {
                         {page === 0 && <Link className={styles.publishLink} href="/objects/founder">Publish a saved design ↗</Link>}
                     </div>
                 </div> : <ul className={styles.publicGrid}>
-                    {state.entries.map(entry => <li key={entry.id}>
-                        <SavedDesignThumbnail draft={entry.draft} />
-                        <div className={styles.designMeta}>
-                            <strong>OBJECT No. {entry.number.padStart(6, '0')}</strong>
-                            <p>{PRODUCTS[entry.draft.product].label}</p>
-                            <Link href={`/objects/remix/${entry.id}`} target="_blank" rel="noopener noreferrer">Open & remix ↗</Link>
-                        </div>
-                    </li>)}
+                        {state.entries.map(entry => <li key={entry.id}>
+                            <SavedDesignThumbnail draft={entry.draft} />
+                            <div className={styles.designMeta}>
+                                <strong>OBJECT No. {entry.number.padStart(6, '0')}</strong>
+                                <p>{PRODUCTS[entry.draft.product].label}</p>
+                                <Link href={`/objects/remix/${entry.id}`} target="_blank" rel="noopener noreferrer">Open & remix ↗</Link>
+                                <ArchiveActions entry={entry} />
+                            </div>
+                        </li>)}
                 </ul>}
                 {(page > 0 || state.hasMore) && <div className={styles.pagination}>
                     <button disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous</button>
@@ -96,4 +98,16 @@ export default function Archive() {
             </>}
         </section>
     </main>;
+}
+
+function ArchiveActions({ entry }: { entry: PublicEntry }) {
+    const { configure } = useBasket();
+    return <div className={styles.archiveActions}>
+        <button type="button" onClick={() => configure(entry.draft, 'archive', entry.number)}>Shop this design</button>
+        <button type="button" onClick={() => {
+            const text = `Explore OBJECT No. ${entry.number.padStart(6, '0')} in GABAYET Objects: ${window.location.origin}/objects/remix/${entry.id}`;
+            if (navigator.share) void navigator.share({ title: 'GABAYET Objects', text });
+            else void navigator.clipboard?.writeText(text);
+        }}>Share</button>
+    </div>;
 }
