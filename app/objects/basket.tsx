@@ -37,7 +37,7 @@ export function BasketProvider({ children }: { children: ReactNode }) {
         update: (id, changes) => dispatch({ type: 'update', id, changes }), remove: id => dispatch({ type: 'remove', id }),
         duplicate: id => dispatch({ type: 'duplicate', id, newId: `basket-${Date.now()}-${Math.random().toString(36).slice(2)}` }),
     }), [open, ready, state]);
-    return <BasketContext.Provider value={value}>{children}<BasketButton /><BasketDrawer configuration={configuration} clearConfiguration={() => setConfiguration(null)} /></BasketContext.Provider>;
+    return <BasketContext.Provider value={value}>{children}<BasketDrawer configuration={configuration} clearConfiguration={() => setConfiguration(null)} /></BasketContext.Provider>;
 }
 
 export function BasketButton() {

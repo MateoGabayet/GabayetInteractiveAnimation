@@ -7,7 +7,7 @@ import { PRODUCTS, readPublicEntry } from '../design';
 import type { PublicEntry } from '../design';
 import SavedDesignThumbnail from '../saved-design-thumbnail';
 import styles from '../studio.module.css';
-import { useBasket } from '../basket';
+import { BasketButton, useBasket } from '../basket';
 
 type ArchiveState = { kind: 'loading' | 'unconfigured' | 'error' | 'ready'; entries: PublicEntry[]; hasMore: boolean };
 const PAGE_SIZE = 12;
@@ -59,6 +59,7 @@ export default function Archive() {
                 <Link href="/objects">← Create an object</Link>
                 <Link href="/gallery">SVG gallery</Link>
                 <Link className={styles.publishLink} href="/objects/founder">Publish a composition ↗</Link>
+                <BasketButton />
             </nav>
         </header>
         <div className={styles.title}>
