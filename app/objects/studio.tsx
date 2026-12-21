@@ -95,15 +95,30 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     const [selected, setSelected] = useState<string>();
     const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
     const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null);
+    const [landscapeArchiveOpen, setLandscapeArchiveOpen] = useState(true);
+    const [landscapeLayersOpen, setLandscapeLayersOpen] = useState(true);
+    const [portraitArchiveOpen, setPortraitArchiveOpen] = useState(true);
+    const [layersSectionOpen, setLayersSectionOpen] = useState(true);
+    const [inksSectionOpen, setInksSectionOpen] = useState(true);
+    const [sidebarRetracted, setSidebarRetracted] = useState(false);
     const [archiveOffset, setArchiveOffset] = useState(0);
     const [phoneLayout, setPhoneLayout] = useState(false);
-    const pageSize = phoneLayout ? MOBILE_PAGE_SIZE : PAGE_SIZE;
+    const [portraitPhone, setPortraitPhone] = useState(false);
+    const pageSize = portraitPhone ? PAGE_SIZE : phoneLayout ? MOBILE_PAGE_SIZE : PAGE_SIZE;
     useEffect(() => {
         const media = window.matchMedia('(max-width: 560px)');
-        const sync = () => setPhoneLayout(media.matches);
+        const portraitMedia = window.matchMedia('(max-width: 560px) and (orientation: portrait)');
+        const sync = () => {
+            setPhoneLayout(media.matches);
+            setPortraitPhone(portraitMedia.matches);
+        };
         sync();
         media.addEventListener('change', sync);
-        return () => media.removeEventListener('change', sync);
+        portraitMedia.addEventListener('change', sync);
+        return () => {
+            media.removeEventListener('change', sync);
+            portraitMedia.removeEventListener('change', sync);
+        };
     }, []);
     const [layerDragDisplay, setLayerDragDisplay] = useState<{ id: string; targetId: string } | null>(null);
     const layerDrag = useRef<{ pointer: number; id: string; startY: number; moved: boolean } | null>(null);
@@ -111,6 +126,12 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     const suppressLayerClick = useRef(false);
     const archiveTiles = useRef<HTMLDivElement>(null);
     const [status, setStatus] = useState('');
+    const [portraitColorLayerId, setPortraitColorLayerId] = useState<string>();
+    useEffect(() => {
+        if (!status || /could not|unavailable|failed|error/i.test(status)) return;
+        const timeout = window.setTimeout(() => setStatus(''), 2200);
+        return () => window.clearTimeout(timeout);
+    }, [status]);
     const [savedDesigns, setSavedDesigns] = useState<LocalDesign[]>([]);
     const [savedOpen, setSavedOpen] = useState(false);
     const [savedPage, setSavedPage] = useState(0);
@@ -268,6 +289,37 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     function removeLayer(id: string) {
         editLayers(previous => previous.filter(layer => layer.id !== id));
         if (selected === id) setSelected(undefined);
+    }
+
+    function toggleMobilePanel(panel: MobilePanel) {
+        const portrait = window.matchMedia('(max-width: 560px) and (orientation: portrait)').matches;
+        if (portrait && panel === 'shapes') {
+            setPortraitArchiveOpen(open => !open);
+            setMobilePanel(current => current === 'shapes' ? null : 'shapes');
+            return;
+        }
+        if (panel === 'shapes' || panel === 'layers') {
+            const landscape = window.matchMedia('(max-width: 900px) and (orientation: landscape) and (max-height: 600px)').matches;
+            if (landscape) {
+                if (panel === 'shapes') setLandscapeArchiveOpen(open => !open);
+                else setLandscapeLayersOpen(open => !open);
+                return;
+            }
+        }
+        setMobilePanel(current => current === panel ? null : panel);
+    }
+
+    function toggleLayersSection() {
+        const next = !layersSectionOpen;
+        if (next && window.matchMedia('(max-width: 900px) and (orientation: landscape) and (max-height: 380px)').matches) setInksSectionOpen(false);
+        setLayersSectionOpen(next);
+        setMobileLayersOpen(open => !open);
+    }
+
+    function toggleInksSection() {
+        const next = !inksSectionOpen;
+        if (next && window.matchMedia('(max-width: 900px) and (orientation: landscape) and (max-height: 380px)').matches) setLayersSectionOpen(false);
+        setInksSectionOpen(next);
     }
 
     function updateLayer(id: string, changes: Partial<Layer>) {
@@ -466,14 +518,14 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
         return closest?.dataset.layerId;
     }
 
-    function startLayerDrag(event: PointerEvent<HTMLButtonElement>, id: string) {
+    function startLayerDrag(event: PointerEvent<HTMLElement>, id: string) {
         if (!event.isPrimary || event.button !== 0) return;
         suppressLayerClick.current = false;
         event.currentTarget.setPointerCapture(event.pointerId);
         layerDrag.current = { pointer: event.pointerId, id, startY: event.clientY, moved: false };
     }
 
-    function moveLayerDrag(event: PointerEvent<HTMLButtonElement>) {
+    function moveLayerDrag(event: PointerEvent<HTMLElement>) {
         const moving = layerDrag.current;
         if (!moving || moving.pointer !== event.pointerId) return;
         if (!moving.moved && Math.abs(event.clientY - moving.startY) < 7) return;
@@ -482,7 +534,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
         setLayerDragDisplay(targetId ? { id: moving.id, targetId } : null);
     }
 
-    function finishLayerDrag(event: PointerEvent<HTMLButtonElement>) {
+    function finishLayerDrag(event: PointerEvent<HTMLElement>) {
         const moving = layerDrag.current;
         if (!moving || moving.pointer !== event.pointerId) return;
         layerDrag.current = null;
@@ -496,7 +548,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
         }
     }
 
-    function cancelLayerDrag(event: PointerEvent<HTMLButtonElement>) {
+    function cancelLayerDrag(event: PointerEvent<HTMLElement>) {
         if (layerDrag.current?.pointer !== event.pointerId) return;
         layerDrag.current = null;
         suppressLayerClick.current = true;
@@ -625,7 +677,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     }
 
     return (
-        <main className={`${styles.shell} ${styles.editorShell} ${mobilePanel ? styles.mobilePanelOpen : ''} ${mobilePanel === 'shapes' ? styles.mobileShapesOpen : ''} ${mobilePanel === 'layers' ? styles.mobileLayersPanelOpen : ''}`}
+        <main className={`${styles.shell} ${styles.editorShell} ${mobilePanel ? styles.mobilePanelOpen : ''} ${mobilePanel === 'shapes' ? styles.mobileShapesOpen : ''} ${mobilePanel === 'layers' ? styles.mobileLayersPanelOpen : ''} ${!landscapeArchiveOpen ? styles.landscapeArchiveCollapsed : ''} ${!landscapeLayersOpen ? styles.landscapeLayersCollapsed : ''} ${!portraitArchiveOpen ? styles.portraitArchiveCollapsed : ''} ${portraitArchiveOpen || mobilePanel ? styles.portraitEditingOpen : styles.portraitEditingClosed} ${sidebarRetracted ? styles.sidebarRetracted : ''}`}
             style={{ '--button-stencil': buttonStencil ?? 'none' } as CSSProperties}>
             <header className={styles.header}>
                 <div className={styles.editorIdentity}>
@@ -684,11 +736,11 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                 </details>
             </div>
             <div className={styles.mobileStudioBar} aria-label="Mobile studio controls">
-                {(['shapes', 'colour', 'layers', 'product', 'tools', 'actions'] as const).map(panel => <button key={panel} type="button" aria-pressed={mobilePanel === panel} onClick={() => setMobilePanel(current => current === panel ? null : panel)}>{panel[0].toUpperCase() + panel.slice(1)}</button>)}
+                {(['shapes', 'colour', 'layers', 'product', 'tools', 'actions'] as const).map(panel => <button key={panel} type="button" aria-pressed={panel === 'shapes' ? portraitArchiveOpen && landscapeArchiveOpen : panel === 'layers' ? landscapeLayersOpen : mobilePanel === panel} onClick={() => toggleMobilePanel(panel)}>{panel[0].toUpperCase() + panel.slice(1)}</button>)}
             </div>
-            <div className={styles.mobileMenuPanel} aria-live="polite">
+            <div className={`${styles.mobileMenuPanel} ${mobilePanel === 'tools' ? styles.mobileToolsMenu : mobilePanel === 'product' ? styles.mobileProductMenu : mobilePanel === 'actions' ? styles.mobileActionsMenu : ''}`} aria-live="polite">
                 {mobilePanel === 'colour' && <div className={styles.mobileMenuContent}><h2>Colour</h2><div className={styles.actions} aria-label="Product colour">{COLORS.map((color, index) => <button key={color} className={`${styles.swatch} ${styles.garmentSwatch}`} aria-label={COLOR_NAMES[index]} aria-pressed={(draft.colors[draft.product] ?? COLORS[0]) === color} onClick={() => setDraft({ ...draft, colors: { ...draft.colors, [draft.product]: color } })}><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M29 16 8 27l12 21 11-6v41h38V42l11 6 12-21-21-11Q50 29 29 16Z" fill={color} stroke="#282623" strokeWidth="3" strokeLinejoin="round" /><path d="M38 17Q50 29 62 17" fill="none" stroke="#282623" strokeWidth="2" /></svg></button>)}</div><p className={styles.note}>Select a layer to edit its ink colour in Layers.</p></div>}
-                {mobilePanel === 'product' && <div className={styles.mobileMenuContent}><h2>Product</h2><label>Print method<select value={coverage} onChange={event => chooseCoverage(event.target.value as Coverage)}>{(Object.keys(PRINT_CHOICES) as Coverage[]).map(choice => <option key={choice} value={choice}>{PRINT_CHOICES[choice].title}</option>)}</select></label><div className={styles.actions} role="group" aria-label="Product view"><button aria-pressed={show3D} onClick={() => setViewOverride({ key: viewKey, show3D: true })}>3D preview</button><button aria-pressed={!show3D} onClick={() => setViewOverride({ key: viewKey, show3D: false })}>Flat view</button></div>{!wrapped && <div className={styles.actions} role="group" aria-label="Print side"><button aria-pressed={draft.side === 'front'} onClick={() => setDraft({ ...draft, side: 'front' })}>Front</button><button aria-pressed={draft.side === 'back'} onClick={() => setDraft({ ...draft, side: 'back' })}>Back</button></div>}</div>}
+                {mobilePanel === 'product' && <div className={styles.mobileMenuContent}><h2>Product</h2><label>Print method<select value={coverage} onChange={event => chooseCoverage(event.target.value as Coverage)}>{(Object.keys(PRINT_CHOICES) as Coverage[]).map(choice => <option key={choice} value={choice}>{PRINT_CHOICES[choice].title}</option>)}</select></label><div className={styles.actions} role="group" aria-label="Product view"><button aria-pressed={show3D} onClick={() => setViewOverride({ key: viewKey, show3D: true })}>3D preview</button><button aria-pressed={!show3D} onClick={() => setViewOverride({ key: viewKey, show3D: false })}>Flat view</button></div>{!wrapped && <div className={styles.actions} role="group" aria-label="Print side"><button aria-pressed={draft.side === 'front'} onClick={() => setDraft({ ...draft, side: 'front' })}>Front</button><button aria-pressed={draft.side === 'back'} onClick={() => setDraft({ ...draft, side: 'back' })}>Back</button></div>}{coverage === 'oversized' && <details><summary>Print area</summary><div className={styles.areaControls}>{([['Width', width, MIN_AREA_SIZE, maxWidth, (value: number) => updateArea([left, top, value, height])], ['Height', height, MIN_AREA_SIZE, maxHeight, (value: number) => updateArea([left, top, width, value])], ['Left', left, minLeft, minLeft + maxWidth - width, (value: number) => updateArea([value, top, width, height])], ['Top', top, minTop, minTop + maxHeight - height, (value: number) => updateArea([left, value, width, height])]] as const).map(([label, value, min, max, change]) => <label key={label}>{label}<input type="range" min={min} max={max} value={value} disabled={min === max} onChange={event => change(event.target.valueAsNumber)} /></label>)}</div></details>}</div>}
                 {mobilePanel === 'tools' && <div className={styles.mobileMenuContent}><h2>Tools</h2><div className={styles.mobileMenuGrid}><Link href="/gallery">SVG gallery</Link><Link href="/objects/archive">Collective Archive</Link><button type="button" onClick={download} disabled={!layers.length || exporting}>{exporting ? 'Exporting…' : 'Export PNG'}</button><button type="button" onClick={downloadShareCard} disabled={!layers.length || sharing}>Download share card</button><button type="button" onClick={copyStudioLink}>Copy studio link</button></div></div>}
                 {mobilePanel === 'actions' && <div className={styles.mobileMenuContent}><h2>Actions</h2><div className={styles.mobileMenuGrid}><button type="button" onClick={save}>Save Design</button><AddToBagButton draft={draft} />{!previewOnly && <button type="button" onClick={shareNative} disabled={!layers.length || sharing}>Share design</button>}{founderAuthenticated && <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish to archive ↗</Link>}{founderAuthenticated && <button type="button" onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Inspect files</button>}</div></div>}
             </div>
@@ -821,23 +873,42 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                         <p className={styles.note}>These adjustments apply to the preview and artwork export. Supplier coverage varies by product.</p>
                     </details>}
                 </section>
-                <section className={styles.inspector} aria-labelledby="layers-heading">
+                <section className={`${styles.inspector} ${sidebarRetracted ? styles.sidebarRetracted : ''}`} aria-labelledby="layers-heading">
+                    <button type="button" className={styles.sidebarRetract} aria-label={sidebarRetracted ? 'Expand Layers and Inks sidebar' : 'Retract Layers and Inks sidebar'} title={sidebarRetracted ? 'Expand sidebar' : 'Retract sidebar'} onClick={() => setSidebarRetracted(value => !value)}>{sidebarRetracted ? '‹' : '›'}</button>
+                    <div className={styles.inspectorContent}>
                     <h2 id="layers-heading" className={styles.desktopLayerTitle}>Layers</h2>
-                    <button type="button" className={styles.mobileLayerToggle} aria-expanded={mobileLayersOpen} aria-controls="objects-layer-list"
-                        onClick={() => setMobileLayersOpen(value => !value)}>Layers · {layers.length} <span aria-hidden="true">{mobileLayersOpen ? '▴' : '▾'}</span></button>
-                    <div id="objects-layer-list" className={`${styles.layerListPanel} ${mobileLayersOpen ? styles.layerListOpen : ''}`}>
+                    <button type="button" className={styles.mobilePortraitLayerToggle} aria-expanded={mobileLayersOpen} aria-controls="objects-layer-list"
+                        onClick={toggleLayersSection}>Layers · {layers.length} <span aria-hidden="true">{mobileLayersOpen ? '▴' : '▾'}</span></button>
+                    <button type="button" className={`${styles.inspectorSectionToggle} ${styles.layersSectionToggle}`} aria-expanded={layersSectionOpen} aria-controls="objects-layer-list"
+                        onClick={toggleLayersSection}><span>Layers <small>{layers.length}</small></span><b aria-hidden="true">{layersSectionOpen ? '−' : '+'}</b></button>
+                    <div id="objects-layer-list" className={`${styles.layerListPanel} ${layersSectionOpen ? styles.layerListOpen : ''} ${mobileLayersOpen ? styles.mobilePortraitLayerListOpen : ''}`}>
                     {layers.length ? (
-                        <div className={styles.actions} role="group" aria-label="Randomize">
-                            <button onClick={() => shuffle('layout')}>Shuffle layout</button>
-                            <button onClick={() => shuffle('inks')}>Shuffle inks</button>
-                            <button onClick={() => shuffle('both')}>Shuffle both</button>
-                        </div>
+                        <details className={styles.shuffleMenu}>
+                            <summary>Shuffle</summary>
+                            <div className={styles.actions} role="group" aria-label="Randomize">
+                                <button onClick={() => shuffle('layout')}>Layout</button>
+                                <button onClick={() => shuffle('inks')}>Inks</button>
+                                <button onClick={() => shuffle('both')}>Both</button>
+                            </div>
+                        </details>
                     ) : <button onClick={() => shuffle('both')}>Start with 3 shapes</button>}
                     {atLimit && <p>{layerLimit}-layer limit reached.</p>}
                     {!layers.length && <p>Choose a stencil to add your first layer.</p>}
                     <ol ref={layerList} className={styles.layers} aria-label="Layers, top to bottom">
                         {[...layers].reverse().map((layer, index) => (
-                            <li key={layer.id} data-layer-id={layer.id}
+                            <li key={layer.id} data-layer-id={layer.id} data-selected={selected === layer.id ? 'true' : undefined}
+                                tabIndex={0} aria-selected={selected === layer.id}
+                                aria-label={`Layer ${layers.length - index}`}
+                                onPointerDown={event => startLayerDrag(event, layer.id)} onPointerMove={moveLayerDrag}
+                                onPointerUp={finishLayerDrag} onPointerCancel={cancelLayerDrag} onLostPointerCapture={cancelLayerDrag}
+                                onClick={event => { if (event.target === event.currentTarget) setSelected(layer.id); }}
+                                onKeyDown={event => {
+                                    if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+                                    event.preventDefault();
+                                    const step = event.key === 'ArrowUp' ? 1 : -1;
+                                    const target = layers.findIndex(entry => entry.id === layer.id) + step;
+                                    if (target >= 0 && target < layers.length) { reorder(layer.id, step); setSelected(layer.id); }
+                                }}
                                 data-dragging={layerDragDisplay?.id === layer.id ? 'true' : undefined}
                                 data-drop-edge={layerDragDisplay?.targetId === layer.id && layerDragDisplay.id !== layer.id
                                     ? layers.findIndex(entry => entry.id === layerDragDisplay.id) < layers.findIndex(entry => entry.id === layer.id) ? 'top' : 'bottom' : undefined}>
@@ -864,18 +935,33 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                                     <span className={styles.ink} style={{ background: layer.color }} />
                                     {layers.length - index}. {STENCILS.find(asset => asset.id === layer.asset)?.name}
                                 </button>
+                                <button type="button" className={styles.layerColorButton} title={`Edit ink colour for layer ${layers.length - index}`} aria-label={`Colour for layer ${layers.length - index}`} onClick={() => { setSelected(layer.id); setPortraitColorLayerId(current => current === layer.id ? undefined : layer.id); }}>
+                                    <span style={{ backgroundColor: layer.color }} aria-hidden="true" />
+                                    <small aria-hidden="true">{layers.length - index}</small>
+                                </button>
                                 <button type="button" disabled={atLimit}
                                     aria-label={`Duplicate layer ${layers.length - index}`}
-                                    onClick={() => duplicateLayer(layer)}>Duplicate</button>
+                                    className={styles.layerDuplicate} title="Duplicate layer"
+                                    onClick={() => duplicateLayer(layer)}>D</button>
                                 <button type="button" className={styles.removeLayer}
                                     aria-label={`Delete layer ${layers.length - index}, ${STENCILS.find(asset => asset.id === layer.asset)?.name ?? 'stencil'}`}
                                     title="Delete layer (undo available)"
                                     onClick={() => removeLayer(layer.id)}>×</button>
+                                {portraitColorLayerId === layer.id && <div className={styles.layerColorMenu} role="group" aria-label={`Colour choices for layer ${layers.length - index}`}>
+                                    {INK_SWATCHES.map(([name, color]) => <button key={color} type="button" className={styles.layerInkChoice} style={{ backgroundColor: color }} aria-label={`Ink: ${name}`} title={name} onClick={() => { updateLayer(layer.id, { color }); setSelected(layer.id); setPortraitColorLayerId(undefined); }} />)}
+                                    <label className={styles.layerCustomColor} title="Custom stencil ink">
+                                        <span aria-hidden="true">+</span>
+                                        <input type="color" value={layer.color} aria-label="Custom stencil ink" onChange={event => { updateLayer(layer.id, { color: event.target.value }); setSelected(layer.id); }} />
+                                    </label>
+                                </div>}
                             </li>
                         ))}
                     </ol>
                     </div>
-                    {active && <div className={styles.controls}>
+                    <button type="button" className={`${styles.inspectorSectionToggle} ${styles.inksSectionToggle}`} aria-expanded={inksSectionOpen} aria-controls="objects-ink-controls"
+                        onClick={toggleInksSection}><span>Inks <small>{INK_SWATCHES.length}</small></span><b aria-hidden="true">{inksSectionOpen ? '−' : '+'}</b></button>
+                    <div id="objects-ink-controls" className={`${styles.controls} ${inksSectionOpen ? styles.inkSectionOpen : styles.inkSectionCollapsed}`}>
+                    {active && <>
                         <fieldset className={styles.inkPalette}>
                             <legend>Ink</legend>
                             <div className={styles.inkSwatches} role="group" aria-label="Stencil ink colours">
@@ -930,7 +1016,9 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                             ))}
                         </details>
  
-                    </div>}
+                    </>}
+                    </div>
+                    </div>
                 </section>
             </div>
             <details className={styles.savedDesigns} open={savedOpen} onToggle={event => setSavedOpen(event.currentTarget.open)}>

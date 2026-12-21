@@ -74,14 +74,21 @@ async function validateDestination(destination: ShippingDestination) {
 }
 
 export async function getShippingQuote(productId: number, variantId: number, destination: ShippingDestination): Promise<PrintfulShippingRate[]> {
+    return getShippingQuoteForItems([{ productId, variantId, quantity: 1 }], destination);
+}
+
+export async function getShippingQuoteForItems(items: Array<{ productId: number; variantId: number; quantity: number }>, destination: ShippingDestination): Promise<PrintfulShippingRate[]> {
     await validateDestination(destination);
     const catalog = await getCheckoutCatalog();
-    const product = catalog.products.find(entry => entry.id === productId);
-    if (!product || !product.variants.some(variant => variant.id === variantId)) throw Error('Select an available T-shirt variant.');
+    if (!items.length) throw Error('Select at least one product.');
+    for (const item of items) {
+        const product = catalog.products.find(entry => entry.id === item.productId);
+        if (!product || !product.variants.some(variant => variant.id === item.variantId) || !Number.isInteger(item.quantity) || item.quantity < 1) throw Error('Select an available T-shirt variant.');
+    }
     const client = createPrintfulClient();
     const rates = await client.calculateShippingRates({
         recipient: { country_code: destination.countryCode, state_code: destination.stateCode || undefined, city: destination.city, postal_code: destination.postalCode },
-        items: [{ variant_id: variantId, quantity: 1 }],
+        items: items.map(item => ({ variant_id: item.variantId, quantity: item.quantity })),
     });
     // Never add a foreign-currency or malformed shipping amount to an MXN price.
     return rates.filter(rate => {

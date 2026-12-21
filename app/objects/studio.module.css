@@ -32,8 +32,16 @@
 .basketEmpty { padding: 56px 12px; text-align: center; }
 .basketItems { display: grid; gap: 12px; padding: 16px 0; }
 .basketLine { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 12px; border-bottom: 1px solid var(--object-line); padding-bottom: 12px; }
-.basketLinePreview { display: grid; place-items: center; aspect-ratio: 1; background: #e8e3d7; }
-.basketGarmentMark { font-size: 34px; }
+.basketLinePreview { display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; background: #e8e3d7; color: #59554c; font-size: 10px; text-align: center; }
+.basketLinePreview img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.basketPreviewWrap { display: grid; gap: 3px; min-width: 0; }
+.basketPreviewButton { min-width: 0; cursor: pointer; }
+.basketPreviewButton:focus-visible { outline: 2px solid #ff5938; outline-offset: 2px; }
+.basketRegenerate { width: 100%; padding: 2px; border: 0; background: transparent; color: #59554c; font-size: 9px; text-decoration: underline; }
+.basketPreviewModal { position: absolute; inset: 70px 18px 18px; z-index: 2; display: grid; place-items: center; padding: 28px; background: #f9f6ee; border: 1px solid var(--object-line); box-shadow: 0 8px 28px #25242125; }
+.basketPreviewLarge { width: min(100%, 620px); }
+.basketPreviewLarge .basketLinePreview { aspect-ratio: 1080 / 780; }
+.basketPreviewClose { position: absolute; top: 8px; right: 8px; padding: 4px 9px; font-size: 24px; line-height: 1; }
 .basketLineBody { display: grid; gap: 3px; min-width: 0; font-size: 12px; }
 .basketLineBody > span { color: #59554c; }
 .basketLineMeta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; font-weight: 700; }
@@ -157,10 +165,33 @@
 .layers { list-style: none; margin: 12px 0; padding: 0; max-height: 172px; overflow: auto; }
 .layers:empty { display: none; }
 .layers button { width: 100%; text-align: left; }
-.layers li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+.layers li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 38px); gap: 4px; align-items: center; }
 .layers li button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layers li button:last-child { padding-inline: 6px; font-size: 11px; }
 .layers li + li { margin-top: 3px; }
+.layers .layerSelect { min-width: 0; text-align: left; }
+.layerColorButton, .layerDuplicate, .layers li .removeLayer { display: grid; place-items: center; width: 38px; height: 38px; min-width: 38px; min-height: 38px; padding: 0; }
+.layerColorButton { position: relative; border: 1px solid var(--object-line); background: #f9f6ee; cursor: pointer; }
+.layerColorButton input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.layerColorButton span { width: 21px; height: 21px; border: 1px solid #817b70; border-radius: 50%; pointer-events: none; }
+.layerColorButton:has(input:focus-visible) { outline: 2px solid #252421; outline-offset: 1px; }
+.layerDuplicate { font-weight: 800; }
+.layers .layerSelect[aria-pressed="true"] { outline: 2px solid #252421; outline-offset: 1px; }
+.inspector { position: relative; }
+.inspectorContent { min-width: 0; min-height: 0; }
+.inspectorSectionToggle { display: none; align-items: center; justify-content: space-between; width: 100%; min-height: 38px; padding: 5px 2px; border: 0; border-bottom: 1px solid var(--object-line); background: transparent; text-align: left; font-weight: 700; }
+.inspectorSectionToggle span { display: flex; align-items: baseline; gap: 5px; }
+.inspectorSectionToggle small { color: #59554c; font-size: 10px; font-weight: 400; }
+.inspectorSectionToggle b { font-size: 19px; font-weight: 400; line-height: 1; }
+.layerListPanel:not(.layerListOpen), .inkSectionCollapsed { display: none; }
+.layerListPanel.layerListOpen { min-width: 0; }
+.shuffleMenu { margin: 5px 0; }
+.shuffleMenu summary { display: inline-flex; min-height: 30px; align-items: center; cursor: pointer; font-size: 11px; color: #59554c; }
+.shuffleMenu .actions { gap: 4px; }
+.shuffleMenu .actions button { padding: 5px 7px; font-size: 10px; }
+.inkSectionOpen { border-top: 0; padding-top: 5px; }
+.sidebarRetract { display: none; }
+.mobilePortraitLayerToggle { display: none; }
 .ink {
     display: inline-block;
     width: 12px;
@@ -279,7 +310,7 @@
 .editorShell .tiles canvas { height: auto; aspect-ratio: 1; max-height: 200px; object-fit: contain; }
 .editorShell .stage, .editorShell .modelViewport { width: min(100%, 820px); }
 .editorShell .layers { max-height: min(40vh, 320px); }
-.editorShell .layers li { grid-template-columns: minmax(0, 1fr) auto auto; }
+.editorShell .layers li { grid-template-columns: minmax(0, 1fr) repeat(3, 38px); }
 .editorShell .layers li button:nth-child(2) { padding-inline: 6px; font-size: 11px; }
 .editorShell .layers li .removeLayer { min-width: 32px; min-height: 32px; padding: 4px 6px; text-align: center; font-size: 21px; line-height: 1; }
 
@@ -590,7 +621,7 @@
     .editorShell .pagination button, .editorShell .layers button, .editorShell .controls button,
     .editorShell .controls summary, .editorShell .savedDesigns summary { min-height: 44px; }
     .editorShell .layers { max-height: none; overflow: visible; }
-    .editorShell .layers li { grid-template-columns: minmax(0, 1fr) auto auto; gap: 5px; }
+    .editorShell .layers li { grid-template-columns: minmax(0, 1fr) repeat(3, 44px); gap: 5px; }
     .editorShell .layers li button { padding: 8px 6px; }
     .editorShell .layers li .removeLayer { min-width: 44px; }
     .editorShell .inkSwatches { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
@@ -703,12 +734,20 @@
     .editorShell .product > .previewSurface { display: grid; flex: 1; min-height: 0; place-items: center; }
     .editorShell .product .model, .editorShell .product .modelViewport { height: 100%; min-height: 0; }
     .editorShell .product .modelViewport { width: 100%; aspect-ratio: auto; }
-    .editorShell .product .stage { width: min(100%, 58dvh); max-height: 100%; }
+    .editorShell .product .stage { width: min(100%, calc(100% - 12px), 58dvh); max-height: calc(100% - 12px); }
     .editorShell .product .wrapStage { width: 100%; }
     .editorShell .archive, .editorShell .inspector { display: none; position: fixed; z-index: 34; right: 8px; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); left: 8px; max-height: min(62dvh, 460px); overflow: auto; border: 1px solid var(--object-line); background: #f9f6ee; box-shadow: 0 8px 25px #33270f28; }
     .editorShell.mobileShapesOpen .archive, .editorShell.mobileLayersPanelOpen .inspector { display: flex; }
     .editorShell .archive { flex-direction: column; padding: 10px; }
     .editorShell .inspector { flex-direction: column; padding: 10px; }
+    .editorShell .mobilePortraitLayerToggle { display: flex; order: 0; justify-content: space-between; align-items: center; min-height: 44px; padding: 8px 0; border: 0; background: transparent; text-align: left; font-weight: 600; }
+    .editorShell .inspectorSectionToggle { display: none; }
+    .editorShell .layerListPanel { display: none; order: 2; }
+    .editorShell .layerListPanel.mobilePortraitLayerListOpen { display: block; }
+    .editorShell .inspectorContent { display: flex; flex-direction: column; }
+    .editorShell .inkSectionCollapsed { display: grid; order: 1; border: 0; padding-top: 2px; gap: 6px; }
+    .editorShell .shuffleMenu summary { display: none; }
+    .editorShell .shuffleMenu .actions { display: flex; }
     .editorShell .mobileMenuPanel { display: none; position: fixed; z-index: 34; right: 8px; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); left: 8px; max-height: min(48dvh, 360px); overflow: auto; border: 1px solid var(--object-line); background: #f9f6ee; box-shadow: 0 8px 25px #33270f28; }
     .editorShell.mobilePanelOpen:not(.mobileShapesOpen):not(.mobileLayersPanelOpen) .mobileMenuPanel { display: block; }
     .mobileMenuContent { display: grid; gap: 12px; padding: 14px; }
@@ -721,22 +760,61 @@
 
 /* Short landscape phones keep the preview in the centre with compact side panels. */
 @media (max-width: 900px) and (orientation: landscape) and (max-height: 600px) {
-    .editorShell { height: 100dvh; min-height: 100dvh; overflow: hidden; overscroll-behavior: none; padding-bottom: 0; }
-    .editorShell .desktopHeaderActions, .editorShell .mobileLegacyActions, .editorShell .mobileStudioBar { display: none; }
+    .editorShell { height: 100dvh; min-height: 100dvh; overflow: hidden; overscroll-behavior: none; padding-bottom: 0; position: relative; }
+    .editorShell .desktopHeaderActions, .editorShell .mobileLegacyActions { display: none; }
     .editorShell .mobileHistory { display: flex; align-items: center; gap: 2px; }
-    .editorShell .workspace { display: grid; grid-template-columns: minmax(150px, .72fr) minmax(0, 1.7fr) minmax(170px, .82fr); height: calc(100dvh - 70px); min-height: 0; overflow: hidden; }
+    .editorShell .mobileStudioBar { position: absolute; z-index: 35; right: 8px; bottom: max(6px, env(safe-area-inset-bottom)); left: 8px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--object-line); background: #f9f6eef5; box-shadow: 0 5px 18px #33270f28; backdrop-filter: blur(10px); }
+    .editorShell .mobileStudioBar button { min-width: 0; min-height: 40px; padding: 5px 2px; font-size: 10px; font-weight: 700; }
+    .editorShell .mobileStudioBar button[aria-pressed="true"] { background: #232323; color: #f9f6ee; }
+    .editorShell .desktopLayerTitle { display: none; }
+    .editorShell .inspectorSectionToggle { display: flex; }
+    .editorShell .mobileMenuPanel { display: none; position: absolute; z-index: 34; right: 8px; bottom: 52px; left: 8px; max-height: 54px; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--object-line); background: #f9f6eef5; box-shadow: 0 5px 18px #33270f28; backdrop-filter: blur(10px); }
+    .editorShell.mobilePanelOpen .mobileMenuPanel { display: block; }
+    .editorShell .mobileMenuContent { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; min-width: max-content; padding: 4px 6px; white-space: nowrap; }
+    .editorShell .mobileMenuContent h2, .editorShell .mobileMenuContent > .note { display: none; }
+    .editorShell .mobileMenuContent label { display: flex; align-items: center; gap: 5px; font-size: 10px; }
+    .editorShell .mobileMenuContent select { min-height: 40px; max-width: 150px; padding: 5px 7px; background: transparent; border: 1px solid var(--object-line); }
+    .editorShell .mobileMenuContent .actions { flex-wrap: nowrap; gap: 4px; }
+    .editorShell .mobileMenuContent button, .editorShell .mobileMenuContent a { min-width: 40px; min-height: 40px; padding: 6px 9px; border: 1px solid var(--object-line); text-decoration: none; }
+    .editorShell .mobileMenuContent .garmentSwatch { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+    .editorShell .mobileMenuGrid { display: flex; flex-wrap: nowrap; gap: 4px; }
+    .editorShell .mobileMenuGrid > * { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 6px 9px; }
+    .editorShell .mobileMenuContent details { display: flex; align-items: center; gap: 5px; }
+    .editorShell .mobileMenuContent details summary { min-height: 40px; display: inline-flex; align-items: center; cursor: pointer; }
+    .editorShell .mobileMenuContent .areaControls { display: flex; gap: 7px; margin: 0; }
+    .editorShell .mobileMenuContent .areaControls label { display: grid; min-width: 78px; }
+    .editorShell .mobileMenuContent .areaControls input { min-height: 28px; margin: 0; }
+    .editorShell .saveStatus { position: absolute; z-index: 2; top: 47px; right: 8px; max-width: 42%; margin: 0; font-size: 9px; }
+    .editorShell .workspace { display: grid; grid-template-columns: minmax(142px, .72fr) minmax(0, 1.7fr) minmax(158px, .82fr); height: calc(100dvh - 104px); min-height: 0; overflow: hidden; }
     .editorShell .archive, .editorShell .inspector { display: flex; grid-column: auto; grid-row: auto; min-height: 0; overflow: auto; padding: 8px; border-top: 0; }
     .editorShell .archive { flex-direction: column; }
-    .editorShell .product { display: flex; min-height: 0; overflow: hidden; padding: 5px 8px; }
-    .editorShell .product > :not(.previewSurface) { flex-shrink: 0; }
+    .editorShell .product { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; padding: 0 5px; }
+    .editorShell .product > :not(.previewSurface) { display: none; }
     .editorShell .product > .previewSurface { flex: 1; min-height: 0; display: grid; place-items: center; }
-    .editorShell .product .modelViewport { height: 100%; min-height: 0; aspect-ratio: auto; }
-    .editorShell .product .stage { width: min(100%, 54dvh); }
+    .editorShell .product .model { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; padding: 0; }
+    .editorShell .product .modelViewport { width: 100%; height: auto; flex: 1 1 auto; min-height: 0; aspect-ratio: auto; }
+    .editorShell .product .stage { width: min(100%, 54dvh); max-height: 100%; }
     .editorShell .product .wrapStage { width: 100%; }
     .editorShell .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
     .editorShell .tiles button { min-height: 0; padding: 3px; font-size: 9px; }
     .editorShell .archive > input { min-height: 38px; }
     .editorShell .pagination button, .editorShell .addRandom { min-height: 38px; padding: 5px 7px; }
+    .editorShell.landscapeArchiveCollapsed .workspace { grid-template-columns: 0 minmax(0, 1fr) minmax(158px, .82fr); }
+    .editorShell.landscapeLayersCollapsed .workspace { grid-template-columns: minmax(142px, .72fr) minmax(0, 1fr) 0; }
+    .editorShell.landscapeArchiveCollapsed.landscapeLayersCollapsed .workspace { grid-template-columns: 0 minmax(0, 1fr) 0; }
+    .editorShell.landscapeArchiveCollapsed .archive, .editorShell.landscapeLayersCollapsed .inspector { display: none; }
+    .editorShell .inspector { min-width: 0; overflow: hidden; padding: 5px; }
+    .editorShell .inspectorContent { height: 100%; overflow: hidden; display: flex; flex-direction: column; }
+    .editorShell .layerListPanel.layerListOpen { min-height: 0; display: flex; flex-direction: column; }
+    .editorShell .layers { flex: 1 1 auto; min-height: 0; max-height: min(27dvh, 170px); margin-block: 4px; overflow-y: auto; }
+    .editorShell .inkSectionOpen { min-height: 0; overflow-y: auto; }
+    .editorShell .sidebarRetract { display: none; }
+    .editorShell.sidebarRetracted .inspector { display: grid; place-items: center; padding: 0; }
+    .editorShell.sidebarRetracted .inspectorContent { display: none; }
+    .editorShell.sidebarRetracted .sidebarRetract { display: grid; place-items: center; width: 32px; height: 54px; min-height: 54px; padding: 0; border: 1px solid var(--object-line); border-right: 0; font-size: 22px; }
+    .editorShell.sidebarRetracted.landscapeArchiveCollapsed .workspace { grid-template-columns: 0 minmax(0, 1fr) 32px; }
+    .editorShell.sidebarRetracted.landscapeLayersCollapsed .workspace { grid-template-columns: minmax(142px, .72fr) minmax(0, 1fr) 32px; }
+    .editorShell.sidebarRetracted.landscapeArchiveCollapsed.landscapeLayersCollapsed .workspace { grid-template-columns: 0 minmax(0, 1fr) 32px; }
 }
 .editorShell .layers li[data-dragging="true"] { opacity: .5; }
 .editorShell .layers li[data-drop-edge]::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: #fc5538; pointer-events: none; z-index: 2; }
@@ -773,3 +851,122 @@
 .editorShell .shareIconButton { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 5px; }
 .editorShell .shareIconButton svg { display: block; flex-shrink: 0; }
 .editorShell .shareIconButton[aria-busy="true"] svg { opacity: .45; }
+
+/* Portrait workspace: keep the garment visible while archive and editing controls remain usable. */
+@media (max-width: 560px) and (orientation: portrait) {
+    .editorShell { height: 100dvh; min-height: 100dvh; overflow: hidden; }
+    .editorShell .workspace { display: grid; grid-template-columns: minmax(64px, 20vw) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: calc(100dvh - 112px); min-height: 0; overflow: hidden; }
+    .editorShell.mobilePanelOpen:not(.mobileShapesOpen):not(.mobileLayersPanelOpen) .workspace { height: calc(100dvh - 170px); }
+    .editorShell .product { display: flex; grid-column: 2; grid-row: 1; width: auto; height: 100%; min-width: 0; min-height: 0; padding: 0 4px; overflow: hidden; }
+    .editorShell .product > :not(.previewSurface) { display: none; }
+    .editorShell .product > .previewSurface { display: grid; flex: 1; min-width: 0; min-height: 0; place-items: center; }
+    .editorShell .product .model { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; padding: 0; }
+    .editorShell .product .modelViewport { width: 100%; height: auto; flex: 1 1 auto; min-height: 0; aspect-ratio: auto; }
+    .editorShell .product .stage { width: min(100%, 58dvh); max-height: 100%; }
+    .editorShell .product .wrapStage { width: 100%; }
+    .editorShell .archive { display: flex; grid-column: 1; grid-row: 1; width: auto; min-width: 0; min-height: 0; max-height: none; padding: 4px 3px; overflow: hidden; border: 0; border-right: 1px solid var(--object-line); }
+    .editorShell .archiveHeading { display: block; min-height: 0; }
+    .editorShell .archiveHeading h2 { overflow: hidden; font: 600 10px Arial, sans-serif; text-overflow: ellipsis; white-space: nowrap; margin: 0 0 3px; }
+    .editorShell .archiveTotal, .editorShell .mobileArchivePager { display: none; }
+    .editorShell .archive > input { order: 1; width: 100%; min-height: 30px; padding: 4px; font-size: 11px; }
+    .editorShell .archive .addRandom { order: 3; min-height: 34px; margin: 3px 0 0; padding: 3px 1px; font-size: 9px; }
+    .editorShell .archive .tiles { order: 2; display: grid; grid-template-columns: 1fr; grid-auto-rows: minmax(48px, 1fr); min-height: 0; overflow-y: auto; gap: 3px; }
+    .editorShell .archive .tiles button { display: grid; min-height: 0; height: auto; padding: 2px; }
+    .editorShell .archive .tiles button span { display: none; }
+    .editorShell .archive .tiles canvas { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+    .editorShell .archive .pagination { display: none; }
+    .editorShell.portraitArchiveCollapsed .workspace { grid-template-columns: 0 minmax(0, 1fr); }
+    .editorShell.portraitArchiveCollapsed .archive { display: none; }
+    .editorShell .inspector { display: flex; grid-column: 1 / -1; grid-row: 2; width: 100%; max-height: min(28svh, 190px); min-height: 0; padding: 3px 5px; overflow: hidden; border: 0; border-top: 1px solid var(--object-line); }
+    .editorShell .inspectorContent { display: flex; flex-direction: column; width: 100%; min-height: 0; overflow: hidden; }
+    .editorShell .sidebarRetract { display: none; }
+    .editorShell .mobilePortraitLayerToggle { display: none; }
+    .editorShell .inspectorSectionToggle { display: flex; flex: 0 0 auto; min-height: 32px; padding: 3px 2px; border-bottom: 1px solid var(--object-line); font-size: 12px; }
+    .editorShell .desktopLayerTitle { display: none; }
+    .editorShell .layerListPanel { display: none; min-width: 0; min-height: 0; }
+    .editorShell .layerListPanel.layerListOpen { display: block; }
+    .editorShell .layers { display: flex; max-height: none; min-height: 0; margin: 3px 0; padding: 0 1px 3px; overflow-x: auto; overflow-y: hidden; gap: 5px; }
+    .editorShell .layers li { flex: 0 0 190px; min-width: 0; margin: 0; }
+    .editorShell .shuffleMenu { display: none; }
+    .editorShell .inkSectionOpen { display: flex; flex: 0 0 auto; min-height: 0; max-width: 100%; padding: 3px 0; overflow-x: auto; overflow-y: hidden; }
+    .editorShell .inkPalette { flex: 0 0 auto; }
+    .editorShell .inkPalette legend { display: none; }
+    .editorShell .inkSwatches { display: flex; flex-wrap: nowrap; gap: 4px; padding: 0 2px; overflow: visible; }
+    .editorShell .inkSwatches .inkSwatch { flex: 0 0 34px; width: 34px; height: 34px; min-height: 34px; }
+    .editorShell .customInk { flex: 0 0 auto; margin: 0 0 0 5px; }
+    .editorShell .customInk span, .editorShell .customInk code { display: none; }
+    .editorShell .customInk input[type="color"] { width: 34px; height: 34px; }
+    .editorShell .controls > label, .editorShell .precisePosition { flex: 0 0 120px; }
+}
+
+/* Portrait workspace: one protected garment region and one bounded contextual
+   region. Landscape uses its separate layout above. */
+@media (max-width: 560px) and (orientation: portrait) {
+    .editorShell { height: 100dvh; min-height: 100dvh; overflow: hidden; overscroll-behavior: none; }
+    .editorShell .workspace { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(40%, 1fr) minmax(0, 42%); height: calc(100dvh - 112px); min-height: 0; overflow: hidden; }
+    .editorShell.portraitEditingOpen .workspace { height: calc(100dvh - 112px); }
+    .editorShell.mobilePanelOpen:not(.mobileShapesOpen):not(.mobileLayersPanelOpen) .workspace { grid-template-rows: minmax(0, 1fr) 0; }
+    .editorShell.mobileLayersPanelOpen .workspace { grid-template-rows: minmax(0, 1fr) minmax(132px, 34%); }
+    .editorShell.portraitEditingClosed .workspace { grid-template-rows: minmax(0, 1fr) 0; }
+    .editorShell .product { grid-column: 1; grid-row: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0 8px; overflow: hidden; }
+    .editorShell .product > :not(.previewSurface) { display: none; }
+    .editorShell .product > .previewSurface { display: grid; width: 100%; height: 100%; min-width: 0; min-height: 0; place-items: stretch center; background: #ece7db; }
+    .editorShell .product .model { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; padding: 0; }
+    .editorShell .product .modelViewport { width: 100%; height: 100%; flex: 1 1 auto; min-height: 0; aspect-ratio: auto; }
+    .editorShell .product .stage { width: min(100%, 58dvh); max-height: 100%; }
+    .editorShell .product .wrapStage { width: 100%; }
+
+    .editorShell .archive, .editorShell .inspector { grid-column: 1; grid-row: 2; width: 100%; min-width: 0; min-height: 0; max-height: none; border: 0; border-top: 1px solid var(--object-line); background: #f9f6ee; overflow: hidden; }
+    .editorShell .archive { display: flex; flex-direction: column; padding: 4px 8px; }
+    .editorShell.mobilePanelOpen:not(.mobileShapesOpen):not(.mobileLayersPanelOpen) .archive,
+    .editorShell.mobileLayersPanelOpen .archive,
+    .editorShell.portraitArchiveCollapsed .archive { display: none; }
+    .editorShell .archiveHeading h2 { margin: 0 0 3px; font: 600 11px Arial, sans-serif; }
+    .editorShell .archiveTotal, .editorShell .mobileArchivePager { display: none; }
+    .editorShell .archive > input { min-height: 30px; margin: 0 0 3px; padding: 4px 6px; font-size: 12px; }
+    .editorShell .archive .tiles { display: grid; grid-template-columns: repeat(4, minmax(44px, 1fr)); grid-auto-rows: minmax(44px, 1fr); min-height: 0; overflow-y: auto; gap: 4px; }
+    .editorShell .archive .tiles button { display: grid; min-height: 44px; height: auto; padding: 2px; }
+    .editorShell .archive .tiles button span { display: none; }
+    .editorShell .archive .tiles canvas { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+    .editorShell .archive .pagination { display: none; }
+    .editorShell .archive .addRandom { min-height: 32px; margin: 3px 0 0; padding: 3px 8px; font-size: 10px; }
+
+    /* Portrait archive collapse hides the row panel; it must never collapse the
+       product column used by the protected garment workspace. */
+    .editorShell.portraitArchiveCollapsed .workspace { grid-template-columns: minmax(0, 1fr); }
+    .editorShell .fixedAngleControls { order: -1; flex: 0 0 auto; }
+
+    .editorShell .inspector { display: none; flex-direction: column; padding: 3px 6px; }
+    .editorShell.mobileLayersPanelOpen .inspector { display: flex; }
+    .editorShell .inspectorContent { display: flex; flex-direction: column; width: 100%; min-height: 0; overflow: hidden; }
+    .editorShell .mobilePortraitLayerToggle, .editorShell .desktopLayerTitle { display: none; }
+    .editorShell .inspectorSectionToggle { display: flex; flex: 0 0 auto; min-height: 32px; padding: 3px 2px; font-size: 12px; }
+    .editorShell .inksSectionToggle, .editorShell .inkSectionOpen, .editorShell .inkSectionCollapsed { display: none; }
+    .editorShell .layerListPanel { display: none; min-width: 0; min-height: 0; overflow: hidden; }
+    .editorShell .layerListPanel.layerListOpen { display: flex; flex-direction: column; }
+    .editorShell .layers { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; max-height: min(28dvh, 186px); margin: 3px 0; padding: 0 1px 3px; overflow-y: auto; overflow-x: hidden; gap: 5px; }
+    .editorShell .layers li { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; width: 100%; min-width: 0; min-height: 42px; margin: 0; padding: 2px; touch-action: none; }
+    .editorShell .layers li[data-selected="true"] { outline: 1px solid #252421; outline-offset: 1px; }
+    .editorShell .layers li .layerSelect { display: none; }
+    .editorShell .layers li .layerColorButton, .editorShell .layers li .layerDuplicate, .editorShell .layers li .removeLayer { width: 100%; min-width: 0; height: 40px; min-height: 40px; padding: 0; }
+    .editorShell .layers li .layerColorButton { display: flex; align-items: center; justify-content: center; gap: 5px; }
+    .editorShell .layers li .layerColorButton small { font-size: 10px; font-variant-numeric: tabular-nums; }
+    .editorShell .layers li .layerColorButton span { width: 22px; height: 22px; flex: 0 0 22px; }
+    .editorShell .shuffleMenu { display: none; }
+    .editorShell .layerColorMenu { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(8, minmax(24px, 1fr)); gap: 4px; max-height: 62px; padding: 4px 0 0; overflow-y: auto; }
+    .editorShell .layerInkChoice, .editorShell .layerCustomColor { display: grid; place-items: center; width: 30px; height: 30px; min-width: 30px; min-height: 30px; padding: 0; border: 1px solid var(--object-line); border-radius: 50%; }
+    .editorShell .layerCustomColor { position: relative; background: #f9f6ee; font-size: 18px; }
+    .editorShell .layerCustomColor input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+
+    .editorShell .mobileMenuPanel { position: fixed; z-index: 34; right: 8px; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); left: 8px; max-height: 108px; overflow-x: hidden; overflow-y: auto; }
+    .editorShell .mobileMenuContent { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: center; min-width: 0; gap: 4px; padding: 4px 6px; white-space: normal; }
+    .editorShell .mobileMenuContent h2, .editorShell .mobileMenuContent > .note { display: none; }
+    .editorShell .mobileMenuContent label { display: flex; align-items: center; }
+    .editorShell .mobileMenuContent .actions, .editorShell .mobileMenuGrid { display: flex; flex-wrap: wrap; justify-content: center; width: 100%; gap: 4px; }
+    .editorShell .mobileMenuContent button, .editorShell .mobileMenuContent a, .editorShell .mobileMenuContent select { min-height: 40px; }
+    .editorShell .mobileMenuContent .actions > *, .editorShell .mobileMenuGrid > * { flex: 0 1 auto; min-width: 40px; }
+    .editorShell .mobileProductMenu .mobileMenuContent > label { flex: 1 1 100%; }
+    .editorShell .mobileProductMenu .mobileMenuContent select { width: 100%; max-width: none; }
+    .editorShell .mobileToolsMenu .mobileMenuGrid > *, .editorShell .mobileActionsMenu .mobileMenuGrid > * { flex: 1 1 calc(50% - 4px); }
+    .editorShell .saveStatus { position: fixed; z-index: 50; top: 52px; right: 8px; max-width: 72%; margin: 0; padding: 5px 8px; pointer-events: none; background: #f9f6eef2; box-shadow: 0 4px 14px #33270f1c; font-size: 10px; }
+}

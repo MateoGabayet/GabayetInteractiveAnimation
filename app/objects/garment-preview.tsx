@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-    ACESFilmicToneMapping, AmbientLight, CanvasTexture, CylinderGeometry, DirectionalLight, Group, LatheGeometry,
+    ACESFilmicToneMapping, AmbientLight, Box3, CanvasTexture, CylinderGeometry, DirectionalLight, Group, LatheGeometry,
     Mesh, MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, Raycaster, RepeatWrapping,
     Scene, SRGBColorSpace, TorusGeometry, Vector2, WebGLRenderer, DoubleSide, ClampToEdgeWrapping,
     LinearFilter, LinearMipmapLinearFilter, NoToneMapping,
@@ -22,7 +22,7 @@ import { RESTING_FABRIC, stepFabric } from './fabric-response';
 import { createBodyCloth } from './body-cloth';
 import type { ClothSurface } from './body-cloth';
 import { makeReferenceMesh } from './reference-mesh';
-import { adaptivePixelRatio } from './render-quality';
+import { adaptivePixelRatio, portraitGarmentZoom } from './render-quality';
 import { ghostBody } from './ghost-body';
 import styles from './studio.module.css';
 
@@ -128,6 +128,7 @@ export default function GarmentPreview(props: Props) {
         if (!host) return;
         setFailure('');
         const smallScreen = window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches;
+        const portraitScreen = window.matchMedia('(max-width: 560px) and (orientation: portrait)').matches;
         setTouchViewer(smallScreen);
         let renderer: WebGLRenderer;
         try {
@@ -193,6 +194,7 @@ export default function GarmentPreview(props: Props) {
         orbit.maxDistance = 12;
         orbit.minPolarAngle = Math.PI * .15;
         orbit.maxPolarAngle = Math.PI * .8;
+        if (portraitScreen) orbit.target.y = -.06;
         orbit.update();
         scene.add(new AmbientLight(smallScreen ? '#ffffff' : '#fff5e4', smallScreen ? .7 : .55));
         const key = new DirectionalLight(smallScreen ? '#ffffff' : '#fff1dc', smallScreen ? 1.8 : 2);
@@ -384,11 +386,21 @@ export default function GarmentPreview(props: Props) {
         element.addEventListener('lostpointercapture', finish);
         const contextLost = () => setFailure('The 3D connection was interrupted. Return to 2D and reopen 3D.');
         element.addEventListener('webglcontextlost', contextLost);
+        const garmentBounds = new Box3();
         const resize = () => {
             if (!host.clientWidth || !host.clientHeight) return;
             camera.aspect = host.clientWidth / host.clientHeight;
-            // Enlarge the editor garment on phones, without changing checkout or desktop framing.
-            camera.zoom = !compact && draft.product === 'shirt' && window.matchMedia('(max-width: 560px)').matches ? Math.min(1.25, camera.aspect / 0.9) : 1;
+            // Fit the actual garment bounds after the panel changes the viewport height.
+            if (!compact && portraitScreen) {
+                model.updateMatrixWorld(true);
+                garmentBounds.setFromObject(model);
+                camera.zoom = portraitGarmentZoom(
+                    garmentBounds.max.x - garmentBounds.min.x,
+                    garmentBounds.max.y - garmentBounds.min.y,
+                    camera.aspect,
+                    camera.position.distanceTo(orbit.target),
+                );
+            } else camera.zoom = 1;
             camera.updateProjectionMatrix();
             renderer.setSize(host.clientWidth, host.clientHeight, false);
             invalidate();
