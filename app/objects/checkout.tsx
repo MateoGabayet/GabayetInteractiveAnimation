@@ -28,7 +28,7 @@ function money(amount: string | number, currency: string) {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(amount));
 }
 
-export default function Checkout({ draft, onClose, result, orderId }: { draft: Draft; onClose: () => void; result?: CheckoutResult | null; orderId?: string | null }) {
+export default function Checkout({ draft, onClose, result, orderId, basketOrder = false, onPaymentConfirmed }: { draft: Draft; onClose: () => void; result?: CheckoutResult | null; orderId?: string | null; basketOrder?: boolean; onPaymentConfirmed?: () => void }) {
     const [catalog, setCatalog] = useState<Catalog | null>(null);
     const printCoverage = launchCoverage(getCoverage(draft, 'shirt', 'front'), getCoverage(draft, 'shirt', 'back'));
     const allOver = printCoverage === 'all-over';
@@ -61,6 +61,7 @@ export default function Checkout({ draft, onClose, result, orderId }: { draft: D
     const [publicationError, setPublicationError] = useState('');
     const [publishedEntry, setPublishedEntry] = useState<PublicEntry | null>(null);
     const [publicationDeclined, setPublicationDeclined] = useState(false);
+    const basketCleared = useRef(false);
 
     useEffect(() => {
         let current = true;
@@ -172,12 +173,20 @@ export default function Checkout({ draft, onClose, result, orderId }: { draft: D
         setPublicationError('');
         setPublishedEntry(null);
         setPublicationDeclined(false);
-        fetch(`/api/objects/checkout/result?order_id=${encodeURIComponent(orderId)}`, { cache: 'no-store' }).then(async response => {
+        const parameter = basketOrder ? 'basket_order_id' : 'order_id';
+        fetch(`/api/objects/checkout/result?${parameter}=${encodeURIComponent(orderId)}`, { cache: 'no-store' }).then(async response => {
             const payload = await response.json() as { confirmed?: boolean };
-            if (current) setPaymentCheck(response.ok && payload.confirmed === true ? 'confirmed' : 'pending');
+            if (current) {
+                const confirmed = response.ok && payload.confirmed === true;
+                setPaymentCheck(confirmed ? 'confirmed' : 'pending');
+                if (confirmed && basketOrder && !basketCleared.current) {
+                    basketCleared.current = true;
+                    onPaymentConfirmed?.();
+                }
+            }
         }).catch(() => { if (current) setPaymentCheck('unavailable'); });
         return () => { current = false; };
-    }, [result, orderId]);
+    }, [basketOrder, onPaymentConfirmed, result, orderId]);
 
     async function publishPurchasedComposition() {
         if (!orderId || paymentCheck !== 'confirmed' || !publicationConsent || publicationBusy || publishedEntry) return;
@@ -223,13 +232,13 @@ export default function Checkout({ draft, onClose, result, orderId }: { draft: D
         <section className={styles.checkoutModal} role="dialog" aria-modal="true" aria-labelledby="checkout-result-heading">
             <header className={styles.checkoutHeader}><div><span className={styles.eyebrow}>Stripe test checkout</span><h2 id="checkout-result-heading">{result === 'success' && paymentCheck === 'confirmed' ? 'Test checkout complete' : result === 'cancelled' ? 'Checkout cancelled' : 'Confirming test payment'}</h2></div><button type="button" className={styles.checkoutClose} aria-label="Close checkout result" onClick={onClose}>×</button></header>
             <p className={styles.note}>{result === 'cancelled' ? 'No payment was taken. Your composition remains private and unchanged.' : paymentCheck === 'confirmed' ? 'Stripe and the private order record confirm the paid sandbox transaction. No live payment or manufacturing order was created.' : paymentCheck === 'unavailable' ? 'The payment return was received, but the private server could not confirm the test payment yet.' : 'The payment return was received. The server is confirming Stripe payment status before marking checkout complete.'}</p>
-            {result === 'success' && paymentCheck === 'confirmed' && !publicationDeclined && <section aria-label="Optional Collective Archive publication" className={styles.publicationReview}>
+            {result === 'success' && paymentCheck === 'confirmed' && !basketOrder && !publicationDeclined && <section aria-label="Optional Collective Archive publication" className={styles.publicationReview}>
                 <h3>{publishedEntry ? `Published as OBJECT No. ${publishedEntry.number.padStart(6, '0')}` : 'Share this composition?'}</h3>
                 {!publishedEntry && <><div className={styles.checkoutGarmentPreview}><GarmentPreview compact draft={{ ...draft, side: previewSide }} selected={undefined} onSelect={() => undefined} onChange={() => undefined} onSide={setPreviewSide} /></div><label className={styles.consent}><input type="checkbox" checked={publicationConsent} disabled={publicationBusy} onChange={event => setPublicationConsent(event.target.checked)} />I explicitly consent to publish this purchased composition in the Collective Archive and allow visitors to remix a copy.</label><button type="button" className={styles.primary} disabled={!publicationConsent || publicationBusy} onClick={publishPurchasedComposition}>{publicationBusy ? 'Publishing…' : 'Publish to the Collective Archive'}</button><button type="button" onClick={() => setPublicationDeclined(true)} disabled={publicationBusy}>Keep private</button></>}
                 {publishedEntry && <Link href="/objects/archive">View it in the Collective Archive ↗</Link>}
                 {publicationError && <p className={styles.checkoutError} role="alert">{publicationError}</p>}
             </section>}
-            {result === 'success' && paymentCheck === 'confirmed' && publicationDeclined && <p className={styles.note} role="status">Kept private. This composition was not added to the Collective Archive.</p>}
+            {result === 'success' && paymentCheck === 'confirmed' && !basketOrder && publicationDeclined && <p className={styles.note} role="status">Kept private. This composition was not added to the Collective Archive.</p>}
             <button type="button" className={styles.primary} onClick={onClose}>{result === 'cancelled' ? 'Back to order review' : paymentCheck === 'confirmed' ? 'Return to studio' : 'Return to studio'}</button>
         </section>
     </div>;

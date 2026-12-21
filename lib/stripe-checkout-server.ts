@@ -182,7 +182,11 @@ export function createStripeCheckoutHandlers(config: StripeConfig, dependencies:
         if (!event.id || !event.type) return json({ error: 'Invalid webhook event.' }, 400);
         const object = event.data?.object;
         const orderId = object?.metadata?.order_id;
-        if (!(await recordWebhookEvent({ id: event.id, type: event.type, orderId }))) return json({ received: true, duplicate: true });
+        const basketEvent = object?.metadata?.basket === 'true';
+        // The legacy event table references objects_test_orders. Basket orders
+        // have their own table, so keep the event idempotency record detached
+        // from the legacy foreign key while retaining the basket metadata ID.
+        if (!(await recordWebhookEvent({ id: event.id, type: event.type, orderId: basketEvent ? undefined : orderId }))) return json({ received: true, duplicate: true });
         if (!orderId || !object?.id) return json({ received: true });
         if (object.metadata?.basket === 'true') {
             const basketResponse = await supabase(`/rest/v1/objects_test_basket_orders?select=id,status,total_amount_cents,currency&id=eq.${encodeURIComponent(orderId)}&limit=1`);
@@ -206,9 +210,12 @@ export function createStripeCheckoutHandlers(config: StripeConfig, dependencies:
 
     async function checkoutStatus(request: Request) {
         if (!secureConfig) throw Object.assign(new Error('Stripe test checkout is disabled until test credentials are configured.'), { status: 503 });
-        const orderId = new URL(request.url).searchParams.get('order_id') ?? '';
+        const params = new URL(request.url).searchParams;
+        const basketOrderId = params.get('basket_order_id');
+        const orderId = basketOrderId ?? params.get('order_id') ?? '';
         if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(orderId)) return json({ confirmed: false, status: 'invalid' }, 400);
-        const orderResponse = await supabase(`/rest/v1/objects_test_orders?select=id,status,stripe_session_id,total_amount_cents,currency&id=eq.${encodeURIComponent(orderId)}&limit=1`);
+        const table = basketOrderId ? 'objects_test_basket_orders' : 'objects_test_orders';
+        const orderResponse = await supabase(`/rest/v1/${table}?select=id,status,stripe_session_id,total_amount_cents,currency&id=eq.${encodeURIComponent(orderId)}&limit=1`);
         if (!orderResponse.ok) throw Object.assign(new Error('Private test-order storage is unavailable.'), { status: 503 });
         const orders = await orderResponse.json() as Array<{ id: string; status: string; stripe_session_id: string | null; total_amount_cents: number; currency: string }>;
         const order = orders[0];

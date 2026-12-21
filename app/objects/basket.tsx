@@ -13,7 +13,7 @@ import styles from './studio.module.css';
 type CatalogVariant = { id: number; name: string; size: string; color: string; colorCode: string | null; retailPrice: string; currency: string };
 type CatalogProduct = { id: number; title: string; variants: CatalogVariant[] };
 type Catalog = { currency: string; products: CatalogProduct[] };
-type BasketContextValue = { state: BasketState; quantity: number; subtotalCents: number; open: boolean; setOpen: (open: boolean) => void; configure: (draft: Draft, source?: BasketSource, archiveNumber?: string) => void; add: (item: BasketItem) => void; update: (id: string, changes: Partial<Pick<BasketItem, 'quantity' | 'variantId' | 'size' | 'color' | 'unitPrice' | 'shippingEstimate'>>) => void; remove: (id: string) => void; duplicate: (id: string) => void };
+type BasketContextValue = { state: BasketState; quantity: number; subtotalCents: number; open: boolean; setOpen: (open: boolean) => void; configure: (draft: Draft, source?: BasketSource, archiveNumber?: string) => void; add: (item: BasketItem) => void; update: (id: string, changes: Partial<Pick<BasketItem, 'quantity' | 'variantId' | 'size' | 'color' | 'unitPrice' | 'shippingEstimate'>>) => void; remove: (id: string) => void; duplicate: (id: string) => void; clear: () => void };
 const BasketContext = createContext<BasketContextValue | null>(null);
 const sizes = ['XS', 'S', 'M', 'L', 'XL', '2XL'];
 const fallbackColours = ['White', 'Black', 'Stone'];
@@ -38,6 +38,7 @@ export function BasketProvider({ children }: { children: ReactNode }) {
         add: item => { dispatch({ type: 'add', item }); setConfiguration(null); setOpen(true); },
         update: (id, changes) => dispatch({ type: 'update', id, changes }), remove: id => dispatch({ type: 'remove', id }),
         duplicate: id => dispatch({ type: 'duplicate', id, newId: `basket-${Date.now()}-${Math.random().toString(36).slice(2)}` }),
+        clear: () => dispatch({ type: 'clear' }),
     }), [open, ready, state]);
     return <BasketContext.Provider value={value}>{children}<BasketDrawer configuration={configuration} clearConfiguration={() => setConfiguration(null)} /></BasketContext.Provider>;
 }

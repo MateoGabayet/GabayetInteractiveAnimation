@@ -18,7 +18,7 @@ import ManufacturingPreview from './manufacturing-preview';
 import Checkout from './checkout';
 import { createShareCard } from './share-card';
 import { publicStudioUrl, shareCaption } from './share-card-layout';
-import { AddToBagButton, BasketButton } from './basket';
+import { AddToBagButton, BasketButton, useBasket } from './basket';
 
 const PAGE_SIZE = 8;
 const MOBILE_PAGE_SIZE = 4;
@@ -142,14 +142,18 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     const [checkoutOpen, setCheckoutOpen] = useState(false);
     const [checkoutResult, setCheckoutResult] = useState<'success' | 'cancelled' | null>(null);
     const [checkoutOrderId, setCheckoutOrderId] = useState<string | null>(null);
+    const [checkoutBasket, setCheckoutBasket] = useState(false);
     const [founderAuthenticated, setFounderAuthenticated] = useState<boolean | null>(null);
     const [preview, setPreview] = useState({ images: new Map<string, HTMLImageElement>(), failed: false });
+    const { clear: clearBasket } = useBasket();
     useEffect(() => {
         if (previewOnly) return;
-        const checkout = new URLSearchParams(window.location.search).get('checkout');
+        const params = new URLSearchParams(window.location.search);
+        const checkout = params.get('checkout');
         if (checkout === 'success' || checkout === 'cancelled') {
             setCheckoutResult(checkout);
-            setCheckoutOrderId(new URLSearchParams(window.location.search).get('order_id'));
+            setCheckoutBasket(Boolean(params.get('basket_order_id')));
+            setCheckoutOrderId(params.get('basket_order_id') ?? params.get('order_id'));
             setCheckoutOpen(true);
             window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`);
         }
@@ -1056,7 +1060,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                 <canvas ref={stencilGhostCanvas} />
             </div>
             {manufacturingOpen && founderAuthenticated && <ManufacturingPreview draft={draft} onClose={() => setManufacturingOpen(false)} />}
-            {!previewOnly && checkoutOpen && <Checkout draft={draft} result={checkoutResult} orderId={checkoutOrderId} onClose={() => { setCheckoutOpen(false); setCheckoutResult(null); setCheckoutOrderId(null); }} />}
+            {!previewOnly && checkoutOpen && <Checkout draft={draft} result={checkoutResult} orderId={checkoutOrderId} basketOrder={checkoutBasket} onPaymentConfirmed={checkoutBasket ? clearBasket : undefined} onClose={() => { setCheckoutOpen(false); setCheckoutResult(null); setCheckoutOrderId(null); setCheckoutBasket(false); }} />}
         </main>
     );
 }
