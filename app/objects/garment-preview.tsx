@@ -36,6 +36,9 @@ type Props = {
     onEditEnd?: () => void;
     onSide: (side: Side) => void;
     compact?: boolean;
+    allowTouchOrbit?: boolean;
+    onSnapshot?: (dataUrl: string) => void;
+    onSnapshotError?: () => void;
     dynamicCloth?: boolean;
     dropResolver?: { current: GarmentDropResolver | null };
 };
@@ -102,6 +105,7 @@ function drawTailoring(context: CanvasRenderingContext2D, draft: Draft, side: Si
 
 export default function GarmentPreview(props: Props) {
     const { draft, compact = false } = props;
+    const allowTouchOrbit = props.allowTouchOrbit ?? false;
     const dynamicCloth = props.dynamicCloth ?? false;
     const latest = useRef(props);
     latest.current = props;
@@ -113,6 +117,7 @@ export default function GarmentPreview(props: Props) {
         invalidate: () => void;
         rotateQuarter: (direction: number) => void;
         setInteractionQuality: (active: boolean) => void;
+        snapshot: () => string;
         artworkCanvas: HTMLCanvasElement;
         scratchCanvas: HTMLCanvasElement;
         mobile: boolean;
@@ -135,6 +140,7 @@ export default function GarmentPreview(props: Props) {
             renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' });
         } catch {
             setFailure('3D needs WebGL. Return to 2D to keep editing.');
+            props.onSnapshotError?.();
             return;
         }
         const deviceMemory = Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory);
@@ -167,7 +173,7 @@ export default function GarmentPreview(props: Props) {
         camera.position.set(0, .2, draft.product === 'hoodie' ? 8.5 : 6.1);
         const orbit = new OrbitControls(camera, element);
         orbit.enablePan = false;
-        orbit.enabled = !smallScreen;
+        orbit.enabled = !smallScreen || allowTouchOrbit;
         orbit.enableDamping = false;
         orbit.enableZoom = !smallScreen;
         orbit.rotateSpeed = smallScreen ? .65 : 1;
@@ -286,7 +292,8 @@ export default function GarmentPreview(props: Props) {
         controller.current = {
             surfaces, images, ceramic,
             lookAtSide: side => turn(side === 'back' ? Math.PI : 0),
-            setEditing: () => { orbit.enabled = !smallScreen; },
+            setEditing: () => { orbit.enabled = !smallScreen || allowTouchOrbit; },
+            snapshot: () => element.toDataURL('image/png'),
             invalidate, mobile: smallScreen,
             setInteractionQuality,
             artworkCanvas, scratchCanvas,
@@ -375,7 +382,7 @@ export default function GarmentPreview(props: Props) {
             pendingMove = undefined;
             dragging = undefined;
             latest.current.onEditEnd?.();
-            orbit.enabled = !smallScreen;
+            orbit.enabled = !smallScreen || allowTouchOrbit;
             setInteractionQuality(false);
             if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
         }
@@ -560,6 +567,14 @@ export default function GarmentPreview(props: Props) {
                 surface.texture.needsUpdate = true;
             }
             viewer.invalidate();
+            if (props.onSnapshot) {
+                window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+                    if (current) {
+                        try { props.onSnapshot?.(viewer.snapshot()); }
+                        catch { props.onSnapshotError?.(); }
+                    }
+                }));
+            }
             setArtworkError(results.some(result => result.status === 'rejected'));
         }).catch(() => { if (current) setArtworkError(true); });
         return () => { current = false; };

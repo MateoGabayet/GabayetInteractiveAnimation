@@ -1,15 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ASSET_IDS } from '../../../lib/assets';
 import { PRODUCTS, readPublicEntry } from '../design';
 import type { PublicEntry } from '../design';
-import SavedDesignThumbnail from '../saved-design-thumbnail';
 import styles from '../studio.module.css';
 import { BasketButton, useBasket } from '../basket';
+import ArchiveGarmentViewer from './archive-garment-viewer';
+import ArchiveMockupPair from './archive-mockup-pair';
+import GarmentPreview from '../garment-preview';
+import type { Draft, Side } from '../design';
 
 type ArchiveState = { kind: 'loading' | 'unconfigured' | 'error' | 'ready'; entries: PublicEntry[]; hasMore: boolean };
+type MockupJob = { key: string; draft: Draft; side: Side; attempt: number };
 const PAGE_SIZE = 12;
 const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -17,6 +21,12 @@ const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 export default function Archive() {
     const [page, setPage] = useState(0);
     const [retry, setRetry] = useState(0);
+    const [viewerEntry, setViewerEntry] = useState<PublicEntry | null>(null);
+    const [mockups, setMockups] = useState<Map<string, string>>(() => new Map());
+    const [failedMockups, setFailedMockups] = useState<Set<string>>(() => new Set());
+    const [activeMockup, setActiveMockup] = useState<MockupJob | null>(null);
+    const mockupQueue = useRef<MockupJob[]>([]);
+    const queuedMockups = useRef(new Set<string>());
     const [state, setState] = useState<ArchiveState>({ kind: 'loading', entries: [], hasMore: false });
 
     useEffect(() => {
@@ -53,6 +63,39 @@ export default function Archive() {
         return () => controller.abort();
     }, [page, retry]);
 
+    const requestMockup = useCallback((key: string, draft: Draft, side: Side) => {
+        if (mockups.has(key) || queuedMockups.current.has(key)) return;
+        queuedMockups.current.add(key);
+        mockupQueue.current.push({ key, draft: { ...draft, side }, side, attempt: 1 });
+        setActiveMockup(current => current ?? mockupQueue.current.shift() ?? null);
+    }, [mockups]);
+
+    const finishMockup = useCallback((key: string, source: string) => {
+        setMockups(current => new Map(current).set(key, source));
+        queuedMockups.current.delete(key);
+        setActiveMockup(current => current?.key === key ? null : current);
+    }, []);
+
+    const failMockup = useCallback((key: string) => {
+        setActiveMockup(current => {
+            if (!current || current.key !== key) return current;
+            queuedMockups.current.delete(key);
+            if (current.attempt < 3) mockupQueue.current.push({ ...current, attempt: current.attempt + 1 });
+            else setFailedMockups(previous => new Set(previous).add(key));
+            return null;
+        });
+    }, []);
+
+    useEffect(() => {
+        if (!activeMockup && mockupQueue.current.length) setActiveMockup(mockupQueue.current.shift()!);
+    }, [activeMockup]);
+
+    useEffect(() => {
+        if (!activeMockup) return;
+        const timeout = window.setTimeout(() => failMockup(activeMockup.key), 12000);
+        return () => window.clearTimeout(timeout);
+    }, [activeMockup, failMockup]);
+
     return <main className={styles.shell}>
         <header className={styles.header}>
             <nav className={styles.archiveNav} aria-label="Objects navigation">
@@ -82,7 +125,12 @@ export default function Archive() {
                     </div>
                 </div> : <ul className={styles.publicGrid}>
                         {state.entries.map(entry => <li key={entry.id}>
-                            <SavedDesignThumbnail draft={entry.draft} />
+                            <button type="button" className={styles.archivePreviewTrigger}
+                                onClick={() => setViewerEntry(entry)} aria-label={`Inspect OBJECT No. ${entry.number.padStart(6, '0')} in 3D`}>
+                                <ArchiveMockupPair draft={entry.draft} cache={mockups} failed={failedMockups}
+                                    request={requestMockup} cacheKey={entry.id} />
+                                <span className={styles.archiveInspectLabel}>Inspect in 3D ↗</span>
+                            </button>
                             <div className={styles.designMeta}>
                                 <strong>OBJECT No. {entry.number.padStart(6, '0')}</strong>
                                 <p>{PRODUCTS[entry.draft.product].label}</p>
@@ -98,6 +146,13 @@ export default function Archive() {
                 </div>}
             </>}
         </section>
+        {viewerEntry && <ArchiveGarmentViewer draft={viewerEntry.draft} number={viewerEntry.number} onClose={() => setViewerEntry(null)} />}
+        {activeMockup && <div className={styles.archiveSnapshotRenderer} aria-hidden="true">
+            <GarmentPreview compact draft={activeMockup.draft} selected={undefined}
+                onSelect={() => undefined} onChange={() => undefined} onSide={() => undefined}
+                onSnapshot={source => finishMockup(activeMockup.key, source)}
+                onSnapshotError={() => failMockup(activeMockup.key)} />
+        </div>}
     </main>;
 }
 

@@ -248,9 +248,32 @@
 .archiveNav { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
 .archiveNav a { font-weight: 600; }
 .publicArchive { padding-block: 18px 40px; }
-.publicGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 14px; list-style: none; padding: 0; margin: 0; }
+.publicGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; list-style: none; padding: 0; margin: 0; }
 .publicGrid li { min-width: 0; border: 1px solid var(--object-line); }
 .publicGrid .designMeta p { margin: 4px 0; }
+.archivePreviewTrigger { display: block; width: 100%; padding: 0; border: 0; background: #e8e3d7; color: #252421; text-align: left; cursor: pointer; }
+.archivePair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 6px; background: #e8e3d7; }
+.archiveMockup { position: relative; min-width: 0; aspect-ratio: 3 / 4; display: grid; place-items: center; overflow: hidden; background: #e8e3d7; }
+.archiveMockup img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.archiveMockup small { position: absolute; align-self: end; justify-self: start; margin: 0 0 3px 3px; padding: 2px 4px; background: #f9f6ee; font-size: 10px; }
+.archiveMockupLoading { padding: 8px; color: #59554c; font-size: 10px; text-align: center; }
+.archiveSnapshotRenderer { position: fixed; z-index: -1; left: -10000px; top: 0; width: 520px; height: 520px; visibility: hidden; pointer-events: none; }
+.archiveInspectLabel { display: block; padding: 5px 9px; background: #f9f6ee; font-size: 11px; text-decoration: underline; }
+.archivePreviewTrigger:focus-visible { outline: 2px solid #252421; outline-offset: -2px; }
+.archiveViewerBackdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 18px; background: #252421aa; }
+.archiveViewer { width: min(720px, 100%); max-height: min(92dvh, 820px); display: grid; grid-template-rows: auto minmax(280px, 1fr) auto; overflow: hidden; background: #f9f6ee; border: 1px solid var(--object-line); box-shadow: 0 14px 44px #25242145; }
+.archiveViewerHeader { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--object-line); }
+.archiveViewerHeader p { margin: 3px 0 0; color: #59554c; font-size: 12px; }
+.archiveViewerHeader button { width: 38px; height: 38px; padding: 0; font-size: 24px; line-height: 1; }
+.archiveViewerCanvas { min-height: 300px; background: #e8e3d7; }
+.archiveViewerCanvas > div { height: 100%; min-height: 300px; }
+.archiveViewerControls { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--object-line); }
+.archiveViewerControls button { min-width: 72px; }
+.archiveViewerControls button[aria-pressed="true"] { background: #252421; color: #f9f6ee; }
+.archiveViewerControls span { margin-left: 8px; color: #59554c; font-size: 11px; }
+@media (min-width: 561px) and (max-width: 1050px) {
+    .publicGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .archiveEmpty { border: 1px solid var(--object-line); padding: 32px 18px; text-align: center; }
 .archiveEmpty a { text-decoration: underline; }
 .founderForm { display: grid; gap: 16px; max-width: 440px; padding-block: 20px; }
@@ -658,6 +681,9 @@
     .editorShell input, .editorShell select, .checkoutModal input, .checkoutModal select { scroll-margin-block: 80px; }
     .publicGrid { grid-template-columns: minmax(0, 1fr); }
     .publicArchive { padding-block: 12px 28px; }
+}
+@media (max-width: 560px) and (orientation: landscape) {
+    .publicGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 }
 
 @media (max-width: 760px) {

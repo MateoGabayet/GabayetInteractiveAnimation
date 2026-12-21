@@ -647,18 +647,6 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
         finally { setSharing(false); }
     }
 
-    async function downloadShareCard() {
-        const blob = await getShareCard();
-        if (!blob) return;
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'gabayet-objects-share-card.png';
-        link.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        setStatus('Share card downloaded.');
-    }
-
     async function shareNative() {
         const blob = await getShareCard();
         if (!blob) return;
@@ -673,11 +661,6 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);
             setStatus('Share card downloaded. Attach it to a message or social post; use Copy studio link to add a clickable link.');
         }
-    }
-
-    async function copyStudioLink() {
-        try { await navigator.clipboard.writeText(publicStudioUrl(previewOnly, window.location.origin)); setStatus('Studio link copied.'); }
-        catch { setStatus('The studio link could not be copied.'); }
     }
 
     return (
@@ -718,14 +701,6 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                         title={wrapped ? 'Export continuous wrap artwork; manufacturing requires separate panel files.' : 'Export transparent artwork; manufacturing requires supplier-specific dimensions.'}>
                         {exporting ? 'Exporting…' : 'Export PNG'}
                     </button>
-                    <details className={styles.desktopUtilityMenu}>
-                        <summary>More</summary>
-                        <div>
-                            <button type="button" onClick={downloadShareCard} disabled={!layers.length || sharing}>Download share card</button>
-                            <button type="button" onClick={copyStudioLink}>Copy studio link</button>
-                        </div>
-                    </details>
-                    {founderAuthenticated && <button onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Manufacturing files · inspection</button>}
                 </div>
             </header>
             <div className={`${styles.mobileActionBar} ${styles.mobileLegacyActions}`} aria-label="Primary mobile actions">
@@ -733,16 +708,13 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                 {previewOnly ? <button type="button" className={styles.shareIconButton} onClick={shareNative} disabled={!layers.length || sharing} aria-label={sharing ? 'Preparing share card' : 'Share design'} title={sharing ? 'Preparing share card' : 'Share design'} aria-busy={sharing}><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V3m-4 4 4-4 4 4M8 9H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1h-3"/></svg></button> : <AddToBagButton draft={draft} />}
                 <BasketButton />
                 <details className={styles.mobileTools}>
-                    <summary aria-label="More studio tools">More</summary>
+                    <summary aria-label="Studio tools">Tools</summary>
                     <div className={styles.mobileToolsPanel}>
                         <Link href="/gallery">SVG gallery</Link>
                         <Link href="/objects/archive">Collective Archive</Link>
                         <button type="button" onClick={download} disabled={!layers.length || exporting}>{exporting ? 'Exporting…' : 'Export PNG'}</button>
                         {!previewOnly && <button type="button" className={styles.shareIconButton} onClick={shareNative} disabled={!layers.length || sharing} aria-label={sharing ? 'Preparing share card' : 'Share design'} title={sharing ? 'Preparing share card' : 'Share design'} aria-busy={sharing}><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V3m-4 4 4-4 4 4M8 9H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1h-3"/></svg></button>}
-                        <button type="button" onClick={downloadShareCard} disabled={!layers.length || sharing}>Download share card</button>
-                        <button type="button" onClick={copyStudioLink}>Copy studio link</button>
                         {founderAuthenticated && <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish ↗</Link>}
-                        {founderAuthenticated && <button type="button" onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Inspect files</button>}
                     </div>
                 </details>
             </div>
@@ -752,8 +724,8 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
             <div className={`${styles.mobileMenuPanel} ${mobilePanel === 'tools' ? styles.mobileToolsMenu : mobilePanel === 'product' ? styles.mobileProductMenu : mobilePanel === 'actions' ? styles.mobileActionsMenu : ''}`} aria-live="polite">
                 {mobilePanel === 'colour' && <div className={styles.mobileMenuContent}><h2>Colour</h2><div className={styles.actions} aria-label="Product colour">{COLORS.map((color, index) => <button key={color} className={`${styles.swatch} ${styles.garmentSwatch}`} aria-label={COLOR_NAMES[index]} aria-pressed={(draft.colors[draft.product] ?? COLORS[0]) === color} onClick={() => setDraft({ ...draft, colors: { ...draft.colors, [draft.product]: color } })}><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M29 16 8 27l12 21 11-6v41h38V42l11 6 12-21-21-11Q50 29 29 16Z" fill={color} stroke="#282623" strokeWidth="3" strokeLinejoin="round" /><path d="M38 17Q50 29 62 17" fill="none" stroke="#282623" strokeWidth="2" /></svg></button>)}</div><p className={styles.note}>Select a layer to edit its ink colour in Layers.</p></div>}
                 {mobilePanel === 'product' && <div className={styles.mobileMenuContent}><h2>Product</h2><label>Print method<select value={coverage} onChange={event => chooseCoverage(event.target.value as Coverage)}>{(Object.keys(PRINT_CHOICES) as Coverage[]).map(choice => <option key={choice} value={choice}>{PRINT_CHOICES[choice].title}</option>)}</select></label><div className={styles.actions} role="group" aria-label="Product view"><button aria-pressed={show3D} onClick={() => setViewOverride({ key: viewKey, show3D: true })}>3D preview</button><button aria-pressed={!show3D} onClick={() => setViewOverride({ key: viewKey, show3D: false })}>Flat view</button></div>{!wrapped && <div className={styles.actions} role="group" aria-label="Print side"><button aria-pressed={draft.side === 'front'} onClick={() => setDraft({ ...draft, side: 'front' })}>Front</button><button aria-pressed={draft.side === 'back'} onClick={() => setDraft({ ...draft, side: 'back' })}>Back</button></div>}{coverage === 'oversized' && <details><summary>Print area</summary><div className={styles.areaControls}>{([['Width', width, MIN_AREA_SIZE, maxWidth, (value: number) => updateArea([left, top, value, height])], ['Height', height, MIN_AREA_SIZE, maxHeight, (value: number) => updateArea([left, top, width, value])], ['Left', left, minLeft, minLeft + maxWidth - width, (value: number) => updateArea([value, top, width, height])], ['Top', top, minTop, minTop + maxHeight - height, (value: number) => updateArea([left, value, width, height])]] as const).map(([label, value, min, max, change]) => <label key={label}>{label}<input type="range" min={min} max={max} value={value} disabled={min === max} onChange={event => change(event.target.valueAsNumber)} /></label>)}</div></details>}</div>}
-                {mobilePanel === 'tools' && <div className={styles.mobileMenuContent}><h2>Tools</h2><div className={styles.mobileMenuGrid}><Link href="/gallery">SVG gallery</Link><Link href="/objects/archive">Collective Archive</Link><button type="button" onClick={download} disabled={!layers.length || exporting}>{exporting ? 'Exporting…' : 'Export PNG'}</button><button type="button" onClick={downloadShareCard} disabled={!layers.length || sharing}>Download share card</button><button type="button" onClick={copyStudioLink}>Copy studio link</button></div></div>}
-                {mobilePanel === 'actions' && <div className={styles.mobileMenuContent}><h2>Actions</h2><div className={styles.mobileMenuGrid}><button type="button" onClick={save}>Save Design</button><AddToBagButton draft={draft} />{!previewOnly && <button type="button" onClick={shareNative} disabled={!layers.length || sharing}>Share design</button>}{founderAuthenticated && <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish to archive ↗</Link>}{founderAuthenticated && <button type="button" onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Inspect files</button>}</div></div>}
+                {mobilePanel === 'tools' && <div className={styles.mobileMenuContent}><h2>Tools</h2><div className={styles.mobileMenuGrid}><Link href="/gallery">SVG gallery</Link><Link href="/objects/archive">Collective Archive</Link><button type="button" onClick={download} disabled={!layers.length || exporting}>{exporting ? 'Exporting…' : 'Export PNG'}</button></div></div>}
+                {mobilePanel === 'actions' && <div className={styles.mobileMenuContent}><h2>Actions</h2><div className={styles.mobileMenuGrid}><button type="button" onClick={save}>Save Design</button><AddToBagButton draft={draft} />{!previewOnly && <button type="button" onClick={shareNative} disabled={!layers.length || sharing}>Share design</button>}{founderAuthenticated && <Link href="/objects/founder" target="_blank" rel="noopener noreferrer">Publish to archive ↗</Link>}</div></div>}
             </div>
             <p className={`${styles.saveStatus} ${status === 'Latest local design restored.' && !preview.failed ? styles.mobileRestoredStatus : ''}`} role="status">{status || (preview.failed ? 'Some stencils could not load.' : '')}</p>
             <div className={styles.workspace}>

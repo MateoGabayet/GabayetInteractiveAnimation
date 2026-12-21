@@ -6,6 +6,7 @@ import { ASSET_IDS } from '../../../lib/assets';
 import { DRAFT_KEY, LOCAL_DESIGNS_KEY, PRODUCTS, publicationSnapshot, readLocalDesigns } from '../design';
 import type { LocalDesign, PublicEntry } from '../design';
 import SavedDesignThumbnail from '../saved-design-thumbnail';
+import ManufacturingPreview from '../manufacturing-preview';
 import styles from '../studio.module.css';
 
 type Session = 'loading' | 'unconfigured' | 'signed-out' | 'signed-in' | 'error';
@@ -19,6 +20,7 @@ export default function FounderPublisher() {
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const [published, setPublished] = useState<PublicEntry | null>(null);
+    const [inspectionOpen, setInspectionOpen] = useState(false);
     const inFlight = useRef(false);
 
     async function checkSession() {
@@ -120,7 +122,7 @@ export default function FounderPublisher() {
             {!entries.length && <p>No saved designs in this browser yet. <Link href="/objects">Create and save a composition</Link>.</p>}
             <ul className={styles.publicGrid}>{entries.map((entry, index) => <li key={entry.id}>
                 <button className={styles.designCard} disabled={busy} aria-pressed={selected?.id === entry.id}
-                    onClick={() => { setSelected(entry); setConsent(false); setPublished(null); setMessage(''); }}>
+                    onClick={() => { setSelected(entry); setConsent(false); setPublished(null); setInspectionOpen(false); setMessage(''); }}>
                     <SavedDesignThumbnail draft={entry.draft} />
                     <span className={styles.designMeta}><strong>{PRODUCTS[entry.draft.product].label} · Local draft {String(index + 1).padStart(3, '0')}</strong>
                         <span className={styles.designOpen}>{selected?.id === entry.id ? 'Selected for review' : 'Select for publication'}</span></span>
@@ -136,8 +138,10 @@ export default function FounderPublisher() {
                     <label className={styles.consent}><input type="checkbox" checked={consent} disabled={busy} onChange={event => setConsent(event.target.checked)} />
                         I consent to publish this composition publicly and allow visitors to remix a copy.</label>
                     <button className={styles.primary} disabled={!consent || busy} onClick={publish}>{busy ? 'Publishing…' : 'Publish this composition'}</button>
+                    <button type="button" onClick={() => setInspectionOpen(true)} disabled={busy}>Inspect manufacturing files</button>
                 </>}
             </section>}
         </section>}
+        {session === 'signed-in' && selected && inspectionOpen && <ManufacturingPreview draft={selected.draft} onClose={() => setInspectionOpen(false)} />}
     </main>;
 }

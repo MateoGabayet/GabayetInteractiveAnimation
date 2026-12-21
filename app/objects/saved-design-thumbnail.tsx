@@ -9,39 +9,57 @@ import styles from './studio.module.css';
 
 const EMPTY_LAYERS: Layer[] = [];
 
-export default function SavedDesignThumbnail({ draft }: { draft: Draft }) {
+type Props = { draft: Draft; sideOverride?: Side; presentation?: boolean };
+
+export default function SavedDesignThumbnail({ draft, sideOverride, presentation = false }: Props) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
     const product = PRODUCTS[draft.product];
     const wrapped = getCoverage(draft, draft.product, draft.side) === 'all-over';
     const opposite: Side = draft.side === 'front' ? 'back' : 'front';
-    const side = !wrapped && !draft.designs[`${draft.product}:${draft.side}`]?.length
-        && draft.designs[`${draft.product}:${opposite}`]?.length ? opposite : draft.side;
-    const [left, top, areaWidth, height] = getArea(draft, draft.product, side);
-    const width = wrapped ? areaWidth * 2 : areaWidth;
+    const side = sideOverride ?? (!wrapped && !draft.designs[`${draft.product}:${draft.side}`]?.length
+        && draft.designs[`${draft.product}:${opposite}`]?.length ? opposite : draft.side);
+    const [left, top, areaWidth, height] = presentation && wrapped
+        ? PRODUCTS[draft.product].full : getArea(draft, draft.product, side);
+    const width = wrapped && !presentation ? areaWidth * 2 : areaWidth;
     const color = draft.colors[draft.product] ?? COLORS[0];
     const path = side === 'back' && draft.product === 'shirt' ? PRODUCTS.shirt.back : product.path;
-    const label = wrapped ? 'Continuous wrap' : side === 'front' ? 'Front' : 'Back';
+    const label = presentation || !wrapped ? side === 'front' ? 'Front' : 'Back' : 'Continuous wrap';
 
     useEffect(() => {
         let current = true;
-        setState('loading');
-        const layers = wrapped ? getWrapLayers(draft, draft.product) : draft.designs[`${draft.product}:${side}`] ?? EMPTY_LAYERS;
-        const ids = [...new Set(layers.map(layer => layer.asset))];
-        Promise.all(ids.map(async id => [id, await loadStencil(id)] as const)).then(entries => {
-            if (!current || !canvas.current) return;
-            drawLayers(canvas.current, layers, new Map(entries), document.createElement('canvas'), undefined, wrapped);
-            setState('ready');
-        }).catch(() => { if (current) setState('error'); });
-        return () => { current = false; };
-    }, [draft, side, wrapped]);
+        let observer: IntersectionObserver | undefined;
+        const load = () => {
+            setState('loading');
+            const wrapLayers = getWrapLayers(draft, draft.product);
+            const layers = wrapped && presentation
+                ? wrapLayers.map(layer => ({ ...layer, x: side === 'front' ? layer.x * 2 : layer.x * 2 - 100, size: layer.size * 2 }))
+                : wrapped ? wrapLayers : draft.designs[`${draft.product}:${side}`] ?? EMPTY_LAYERS;
+            const ids = [...new Set(layers.map(layer => layer.asset))];
+            void Promise.all(ids.map(async id => [id, await loadStencil(id)] as const)).then(entries => {
+                if (!current || !canvas.current) return;
+                drawLayers(canvas.current, layers, new Map(entries), document.createElement('canvas'), undefined, wrapped && !presentation);
+                setState('ready');
+            }).catch(() => { if (current) setState('error'); });
+        };
+        const target = canvas.current;
+        if (target && 'IntersectionObserver' in window) {
+            observer = new IntersectionObserver(entries => {
+                if (!entries.some(entry => entry.isIntersecting)) return;
+                observer?.disconnect();
+                load();
+            }, { rootMargin: '240px' });
+            observer.observe(target);
+        } else load();
+        return () => { current = false; observer?.disconnect(); };
+    }, [draft, side, wrapped, presentation]);
 
     const scale = 320 / Math.max(width, height);
     return (
         <div className={styles.thumbnail} role="img"
             aria-label={state === 'error' ? `${product.label} preview unavailable`
                 : `${product.label}, ${label.toLowerCase()} design preview`}>
-            {wrapped ? <div className={styles.thumbnailWrap} style={{ aspectRatio: `${width} / ${height}`, background: color }}>
+            {wrapped && !presentation ? <div className={styles.thumbnailWrap} style={{ aspectRatio: `${width} / ${height}`, background: color }}>
                 <canvas ref={canvas} width={Math.max(1, Math.round(width * scale))} height={Math.max(1, Math.round(height * scale))} aria-hidden="true" />
             </div> : <div className={styles.thumbnailObject}>
                 <svg viewBox="0 0 520 520" aria-hidden="true">
@@ -56,4 +74,3 @@ export default function SavedDesignThumbnail({ draft }: { draft: Draft }) {
         </div>
     );
 }
-
