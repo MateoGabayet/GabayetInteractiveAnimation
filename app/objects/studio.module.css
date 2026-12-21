@@ -475,6 +475,27 @@
 .checkoutOptions, .orderReview { min-width: 0; gap: 8px; }
 .checkoutModal label { gap: 4px; }
 .checkoutModal select, .checkoutModal input:not([type="checkbox"]):not([type="radio"]) { box-sizing: border-box; min-width: 0; padding: 8px; min-height: 34px; }
+.checkoutModal select,
+.checkoutModal input:not([type="checkbox"]):not([type="radio"]),
+.basketConfigurator select,
+.basketConfigurator input {
+    border: 1px solid #b8b2a6 !important;
+    border-radius: 2px;
+    color: #252421;
+    background-color: #f9f6ee;
+}
+.checkoutModal select,
+.basketConfigurator select { appearance: auto; }
+.checkoutModal select:focus-visible,
+.checkoutModal input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+.basketConfigurator select:focus-visible,
+.basketConfigurator input:focus-visible {
+    border-color: #252421 !important;
+    outline: 2px solid #252421;
+    outline-offset: 1px;
+}
+.checkoutModal input::placeholder,
+.basketConfigurator input::placeholder { color: #716d64; opacity: 1; }
 .checkoutModal .sizeGuide { padding: 7px 0; }
 .checkoutModal .rateList { min-width: 0; margin: 0; padding: 8px 10px; gap: 6px; }
 .checkoutModal .rateList label { gap: 8px; }
