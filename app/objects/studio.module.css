@@ -595,7 +595,13 @@
 .checkoutModal .officialMockup img { height: clamp(170px, calc(100dvh - 350px), 390px); }
 }
 
-.printChoiceSelect, .mobileActionBar, .mobileHistory, .mobileViewLabel, .mobileLayerToggle { display: none; }
+.printChoiceSelect, .mobileActionBar, .mobileHistory, .mobileViewLabel, .mobileLayerToggle, .mobileStudioBar, .mobileMenuPanel { display: none; }
+.desktopUtilityMenu { position: relative; }
+.desktopUtilityMenu summary { cursor: pointer; list-style: none; }
+.desktopUtilityMenu summary::-webkit-details-marker { display: none; }
+.desktopUtilityMenu summary::after { content: '⋯'; margin-left: 5px; }
+.desktopUtilityMenu[open] > div { position: absolute; z-index: 4; top: calc(100% + 6px); right: 0; display: grid; min-width: 170px; gap: 5px; padding: 7px; border: 1px solid var(--object-line); background: #f9f6ee; box-shadow: 0 6px 18px #25242125; }
+.desktopUtilityMenu[open] button { width: 100%; text-align: left; }
 
 @media (max-width: 560px) {
     .editorShell { padding-bottom: 72px; }

@@ -718,6 +718,13 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                         title={wrapped ? 'Export continuous wrap artwork; manufacturing requires separate panel files.' : 'Export transparent artwork; manufacturing requires supplier-specific dimensions.'}>
                         {exporting ? 'Exporting…' : 'Export PNG'}
                     </button>
+                    <details className={styles.desktopUtilityMenu}>
+                        <summary>More</summary>
+                        <div>
+                            <button type="button" onClick={downloadShareCard} disabled={!layers.length || sharing}>Download share card</button>
+                            <button type="button" onClick={copyStudioLink}>Copy studio link</button>
+                        </div>
+                    </details>
                     {founderAuthenticated && <button onClick={() => setManufacturingOpen(true)} disabled={!layers.length}>Manufacturing files · inspection</button>}
                 </div>
             </header>
