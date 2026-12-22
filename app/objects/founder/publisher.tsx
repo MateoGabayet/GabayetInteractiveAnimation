@@ -14,6 +14,9 @@ type Session = 'loading' | 'unconfigured' | 'signed-out' | 'signed-in' | 'error'
 export default function FounderPublisher() {
     const [session, setSession] = useState<Session>('loading');
     const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [recoveryToken, setRecoveryToken] = useState('');
+    const [passwordOpen, setPasswordOpen] = useState(false);
     const [entries, setEntries] = useState<LocalDesign[]>([]);
     const [selected, setSelected] = useState<LocalDesign | null>(null);
     const [consent, setConsent] = useState(false);
@@ -34,11 +37,64 @@ export default function FounderPublisher() {
 
     useEffect(() => {
         void checkSession();
+        const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        if (hash.get('type') === 'recovery' && hash.get('access_token')) {
+            setRecoveryToken(hash.get('access_token')!);
+            setPasswordOpen(true);
+            setMessage('Choose a new founder password. This link is single-use.');
+            window.history.replaceState(null, '', '/objects/founder');
+        }
         if (new URLSearchParams(window.location.search).has('signin')) {
             setMessage('The sign-in link expired or was opened in a different browser. Request a new link here.');
             window.history.replaceState(null, '', '/objects/founder');
         }
     }, []);
+
+    async function passwordSignIn(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setBusy(true);
+        setMessage('');
+        try {
+            const response = await fetch('/api/objects/auth/password', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }),
+            });
+            const result = await response.json();
+            if (!response.ok) throw Error(result.error);
+            setPassword(''); setSession('signed-in'); setMessage('Signed in securely.');
+        } catch (error) { setMessage(error instanceof Error ? error.message : 'Sign-in failed. Please try again.'); }
+        finally { setBusy(false); }
+    }
+
+    async function recoverPassword(event?: React.FormEvent<HTMLFormElement>) {
+        event?.preventDefault();
+        setBusy(true);
+        setMessage('');
+        try {
+            const response = await fetch('/api/objects/auth/recover', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }),
+            });
+            const result = await response.json();
+            if (!response.ok) throw Error(result.error);
+            setMessage('Check your email for a secure password recovery link.');
+        } catch (error) { setMessage(error instanceof Error ? error.message : 'Recovery could not be started.'); }
+        finally { setBusy(false); }
+    }
+
+    async function setFounderPassword(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setBusy(true);
+        setMessage('');
+        try {
+            const response = await fetch('/api/objects/auth/set-password', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, ...(recoveryToken ? { accessToken: recoveryToken } : {}) }),
+            });
+            const result = await response.json();
+            if (!response.ok) throw Error(result.error);
+            setPassword(''); setRecoveryToken(''); setPasswordOpen(false); setSession('signed-out');
+            setMessage('Password updated. Sign in with your founder email and password.');
+        } catch (error) { setMessage(error instanceof Error ? error.message : 'The password could not be updated.'); }
+        finally { setBusy(false); }
+    }
 
     useEffect(() => {
         if (session !== 'signed-in') return;
@@ -111,10 +167,23 @@ export default function FounderPublisher() {
         {session === 'loading' && <p>Checking sign-in…</p>}
         {session === 'unconfigured' && <p>Founder publishing is not available in this environment yet. Your designs remain private.</p>}
         {session === 'error' && <div role="alert"><p>Sign-in could not be checked.</p><button onClick={checkSession}>Retry</button></div>}
-        {session === 'signed-out' && <form className={styles.founderForm} onSubmit={signIn}>
-            <label>Founder email<input type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
-            <button disabled={busy} type="submit">{busy ? 'Sending…' : 'Email me a sign-in link'}</button>
-            <p>Only the authorized founder can publish. Visitors can remix without signing in.</p>
+        {session === 'signed-out' && !recoveryToken && <>
+            <form className={styles.founderForm} onSubmit={passwordSignIn}>
+                <label>Founder email<input type="email" required autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} /></label>
+                <label>Password<input type="password" required minLength={8} autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} /></label>
+                <button disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in'}</button>
+                <button type="button" disabled={busy} onClick={() => void recoverPassword()}>Send password recovery email</button>
+                <button type="button" disabled={busy} onClick={() => setPasswordOpen(value => !value)}>Set password using a sign-in link</button>
+                <p>Only the authorized founder can publish. Visitors can remix without signing in.</p>
+            </form>
+            {passwordOpen && <form className={styles.founderForm} onSubmit={signIn}>
+                <label>Founder email<input type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
+                <button disabled={busy} type="submit">{busy ? 'Sending…' : 'Email me a secure sign-in link'}</button>
+            </form>}
+        </>}
+        {(recoveryToken || (session === 'signed-in' && passwordOpen)) && <form className={styles.founderForm} onSubmit={setFounderPassword}>
+            <label>New password<input type="password" required minLength={8} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} /></label>
+            <button disabled={busy} type="submit">{busy ? 'Updating…' : 'Set founder password'}</button>
         </form>}
         {session === 'signed-in' && <section aria-label="Choose a saved composition" className={styles.publicArchive}>
             <h2>My saved compositions</h2>

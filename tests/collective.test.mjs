@@ -31,15 +31,29 @@ function fixture(options = {}) {
         calls.push({ url, method: init.method ?? 'GET', headers, body });
         assert.equal(init.cache, 'no-store');
         assert.equal(init.redirect, 'error');
-        if (url.pathname === '/auth/v1/user') {
+        if (url.pathname === '/auth/v1/user' && (init.method ?? 'GET') === 'GET') {
             assert.equal(headers.get('apikey'), config.publicKey);
             if (headers.get('authorization') !== 'Bearer valid-session') return Response.json({}, { status: 401 });
             return Response.json(options.user ?? verifiedUser);
         }
+        if (url.pathname === '/auth/v1/user' && init.method === 'PUT') {
+            assert.equal(headers.get('apikey'), config.publicKey);
+            assert.equal(headers.get('authorization'), 'Bearer valid-session');
+            assert.equal(body.password, 'new-password');
+            return Response.json({}, { status: 200 });
+        }
         if (url.pathname === '/auth/v1/otp') return Response.json({}, { status: options.otpStatus ?? 200 });
+        if (url.pathname === '/auth/v1/recover') return Response.json({}, { status: options.recoverStatus ?? 200 });
         if (url.pathname === '/auth/v1/token') return Response.json({ access_token: 'valid-session', refresh_token: 'never-return-this', expires_in: 7200 });
         if (url.pathname === '/auth/v1/logout') return new Response(null, { status: 204 });
         assert.equal(url.pathname, '/rest/v1/collective_designs');
+        if (init.method === 'PATCH') {
+            assert.equal(headers.get('apikey'), config.secretKey);
+            const row = rows.get(url.searchParams.get('id')?.slice(3));
+            if (!row || row.status !== 'published') return Response.json([], { status: 200 });
+            row.status = body.status;
+            return new Response(null, { status: 204 });
+        }
         if (init.method === 'POST') {
             assert.equal(headers.get('apikey'), config.secretKey);
             assert.equal(headers.get('authorization'), null);
@@ -260,10 +274,50 @@ test('callback validates founder identity and stores only a bounded HttpOnly acc
     assert.equal(response.headers.get('location'), 'https://objects.example/objects/founder');
     const cookies = response.headers.getSetCookie().join('\n');
     assert.match(cookies, /gabayet-founder-session=valid-session; Path=\/; HttpOnly; SameSite=Strict; Max-Age=3600; Secure/);
-    assert(!cookies.includes('never-return-this'));
+    assert.match(cookies, /gabayet-founder-refresh=never-return-this; Path=\/; HttpOnly; SameSite=Strict; Max-Age=2592000/);
     assert.match(cookies, /gabayet-founder-verifier=;.*Max-Age=0/);
     assert.equal(await response.text(), '');
     assert.equal(response.headers.get('cache-control'), 'no-store');
+});
+
+test('password sign-in, recovery and password setup use the existing founder account', async () => {
+    const { handlers, calls } = fixture();
+    const passwordRequest = new Request(config.origin + '/api/objects/auth/password', {
+        method: 'POST', headers: { origin: config.origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ email: config.founderEmail, password: 'new-password' }),
+    });
+    const signedIn = await handlers.passwordSignIn(passwordRequest);
+    assert.equal(signedIn.status, 200);
+    assert.match(signedIn.headers.get('set-cookie'), /gabayet-founder-refresh=/);
+    assert.equal(calls.find(call => call.url.pathname === '/auth/v1/token').url.searchParams.get('grant_type'), 'password');
+
+    const recover = await handlers.recoverPassword(new Request(config.origin + '/api/objects/auth/recover', {
+        method: 'POST', headers: { origin: config.origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ email: config.founderEmail }),
+    }));
+    assert.equal(recover.status, 200);
+    assert.equal(calls.find(call => call.url.pathname === '/auth/v1/recover').body.redirect_to, config.origin + '/objects/founder');
+
+    const set = await handlers.setPassword(new Request(config.origin + '/api/objects/auth/set-password', {
+        method: 'POST', headers: { origin: config.origin, 'content-type': 'application/json', cookie: `${SESSION_COOKIE}=valid-session` },
+        body: JSON.stringify({ password: 'new-password' }),
+    }));
+    assert.equal(set.status, 200);
+});
+
+test('only the authenticated founder can soft-unpublish a composition', async () => {
+    const { handlers, rows, calls } = fixture();
+    const published = await handlers.publish(request());
+    const entry = await published.json();
+    const unpublish = new Request(config.origin + '/api/objects/archive/unpublish', {
+        method: 'POST', headers: { origin: config.origin, 'content-type': 'application/json', cookie: `${SESSION_COOKIE}=valid-session` },
+        body: JSON.stringify({ id: entry.entry.id }),
+    });
+    assert.equal((await handlers.unpublish(unpublish)).status, 200);
+    assert.equal([...rows.values()][0].status, 'hidden');
+    assert.equal(calls.at(-1).method, 'PATCH');
+    const unauthenticated = new Request(unpublish.url, { method: 'POST', headers: { origin: config.origin, 'content-type': 'application/json' }, body: JSON.stringify({ id: entry.entry.id }) });
+    assert.equal((await handlers.unpublish(unauthenticated)).status, 401);
 });
 
 test('callback fails closed for missing verifier, non-founder identity and wrong application origin', async () => {

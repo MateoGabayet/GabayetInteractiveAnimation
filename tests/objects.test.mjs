@@ -226,8 +226,12 @@ test('consolidated Objects API paths preserve every endpoint namespace', async (
     const request = path => new Request(`https://objects.test${path}`);
     assert.equal(objectRoutePath(request('/api/objects/auth'), '/api/objects/auth'), '');
     assert.equal(objectRoutePath(request('/api/objects/auth/callback'), '/api/objects/auth'), 'callback');
+    assert.equal(objectRoutePath(request('/api/objects/auth/password'), '/api/objects/auth'), 'password');
+    assert.equal(objectRoutePath(request('/api/objects/auth/recover'), '/api/objects/auth'), 'recover');
+    assert.equal(objectRoutePath(request('/api/objects/auth/set-password'), '/api/objects/auth'), 'set-password');
     assert.equal(objectRoutePath(request('/api/objects/archive'), '/api/objects/archive'), '');
     assert.equal(objectRoutePath(request('/api/objects/archive/previews'), '/api/objects/archive'), 'previews');
+    assert.equal(objectRoutePath(request('/api/objects/archive/unpublish'), '/api/objects/archive'), 'unpublish');
     for (const endpoint of ['basket-quote', 'basket-session', 'catalog', 'countries', 'mockup', 'publish', 'result', 'session', 'shipping', 'status', 'webhook']) {
         assert.equal(objectRoutePath(request(`/api/objects/checkout/${endpoint}`), '/api/objects/checkout'), endpoint);
     }

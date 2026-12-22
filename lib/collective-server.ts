@@ -5,6 +5,7 @@ import { enqueueArchivePreview } from './archive-preview-server.ts';
 export type FounderConfig = { url: string; publicKey: string; secretKey: string; founderId: string; founderEmail: string; origin: string };
 type Dependencies = { assets: Set<string>; fetch?: typeof fetch; now?: () => number };
 export const SESSION_COOKIE = 'gabayet-founder-session';
+export const REFRESH_COOKIE = 'gabayet-founder-refresh';
 export const VERIFIER_COOKIE = 'gabayet-founder-verifier';
 export const PUBLIC_SELECT = 'id,object_number::text,composition';
 
@@ -32,6 +33,15 @@ export function createFounderHandlers(config: FounderConfig, dependencies: Depen
     const json = (body: unknown, status = 200) => Response.json(body, { status, headers });
     const cookie = (name: string, value: string, age: number, sameSite = 'Strict') =>
         `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=${age}${secure ? '; Secure' : ''}`;
+    const setSessionCookies = (response: Response, session: { access_token: string; refresh_token?: string; expires_in?: number }) => {
+        const accessAge = Math.min(3600, Math.max(60, Math.floor(Number(session.expires_in) || 3600)));
+        response.headers.append('Set-Cookie', cookie(SESSION_COOKIE, session.access_token, accessAge));
+        if (session.refresh_token) response.headers.append('Set-Cookie', cookie(REFRESH_COOKIE, session.refresh_token, 2592000));
+    };
+    const clearSessionCookies = (response: Response) => {
+        response.headers.append('Set-Cookie', cookie(SESSION_COOKIE, '', 0));
+        response.headers.append('Set-Cookie', cookie(REFRESH_COOKIE, '', 0));
+    };
     const readCookie = (request: Request, name: string) => {
         const value = request.headers.get('cookie')?.split(';').map(part => part.trim()).find(part => part.startsWith(`${name}=`));
         try { return value ? decodeURIComponent(value.slice(name.length + 1)) : ''; } catch { return ''; }
@@ -97,6 +107,17 @@ export function createFounderHandlers(config: FounderConfig, dependencies: Depen
         }
         return user.id as string;
     }
+    async function refresh(refreshToken: string) {
+        if (!refreshToken || refreshToken.length > 8192) return null;
+        const response = await supabase('/auth/v1/token?grant_type=refresh_token', {
+            method: 'POST', body: JSON.stringify({ refresh_token: refreshToken }),
+        });
+        if (!response.ok) return null;
+        const session = await response.json() as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown };
+        if (typeof session.access_token !== 'string' || typeof session.refresh_token !== 'string') return null;
+        await founder(session.access_token);
+        return { access_token: session.access_token, refresh_token: session.refresh_token, expires_in: typeof session.expires_in === 'number' ? session.expires_in : 3600 };
+    }
     const protect = (action: (request: Request) => Promise<Response>) => async (request: Request) => {
         try { return await action(request); } catch (error) {
             return error instanceof RequestError ? json({ error: error.message }, error.status)
@@ -113,10 +134,68 @@ export function createFounderHandlers(config: FounderConfig, dependencies: Depen
             if (!configured) return json({ configured: false, authenticated: false });
             try { await founder(readCookie(request, SESSION_COOKIE)); }
             catch (error) {
+                if (error instanceof RequestError && error.status === 401) {
+                    const renewed = await refresh(readCookie(request, REFRESH_COOKIE));
+                    if (renewed) {
+                        const result = json({ configured: true, authenticated: true });
+                        setSessionCookies(result, renewed);
+                        return result;
+                    }
+                }
                 if (error instanceof RequestError && [401, 403].includes(error.status)) return json({ configured: true, authenticated: false });
                 throw error;
             }
             return json({ configured: true, authenticated: true });
+        }),
+        passwordSignIn: protect(async request => {
+            requireConfiguration();
+            sameOrigin(request);
+            const input = await body(request, 4096);
+            if (typeof input.email !== 'string' || input.email.trim().toLowerCase() !== config.founderEmail.toLowerCase()
+                || typeof input.password !== 'string' || input.password.length < 8 || input.password.length > 256) {
+                throw new RequestError(401, 'The email or password is incorrect.');
+            }
+            limit('password-sign-in', 5, 60000);
+            const response = await supabase('/auth/v1/token?grant_type=password', {
+                method: 'POST', body: JSON.stringify({ email: config.founderEmail, password: input.password }),
+            });
+            if (!response.ok) throw new RequestError(response.status === 429 ? 429 : 401, 'The email or password is incorrect.');
+            const session = await response.json() as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown };
+            if (typeof session.access_token !== 'string' || typeof session.refresh_token !== 'string') throw new RequestError(503, 'Sign-in returned an invalid session.');
+            await founder(session.access_token);
+            const result = json({ authenticated: true });
+            setSessionCookies(result, { access_token: session.access_token, refresh_token: session.refresh_token, expires_in: typeof session.expires_in === 'number' ? session.expires_in : 3600 });
+            return result;
+        }),
+        recoverPassword: protect(async request => {
+            requireConfiguration();
+            sameOrigin(request);
+            const input = await body(request, 2048);
+            if (typeof input.email !== 'string' || input.email.trim().toLowerCase() !== config.founderEmail.toLowerCase()) {
+                throw new RequestError(403, 'Use the authorized founder email address.');
+            }
+            limit('password-recovery', 3, 60000);
+            const response = await supabase('/auth/v1/recover', {
+                method: 'POST', body: JSON.stringify({ email: config.founderEmail, redirect_to: config.origin + '/objects/founder' }),
+            });
+            if (!response.ok) throw new RequestError(response.status === 429 ? 429 : 503, 'The password recovery email could not be sent.');
+            return json({ sent: true });
+        }),
+        setPassword: protect(async request => {
+            requireConfiguration();
+            sameOrigin(request);
+            const input = await body(request, 4096);
+            if (typeof input.password !== 'string' || input.password.length < 8 || input.password.length > 256) {
+                throw new RequestError(422, 'Use a password with at least 8 characters.');
+            }
+            const recoveryToken = typeof input.accessToken === 'string' ? input.accessToken : '';
+            const token = recoveryToken || readCookie(request, SESSION_COOKIE);
+            await founder(token);
+            const response = await supabase('/auth/v1/user', {
+                method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ password: input.password }),
+            });
+            if (!response.ok) throw new RequestError(response.status === 422 ? 422 : 503, 'The password could not be updated.');
+            return json({ passwordUpdated: true });
         }),
         signIn: protect(async request => {
             requireConfiguration();
@@ -152,7 +231,7 @@ export function createFounderHandlers(config: FounderConfig, dependencies: Depen
                 if (typeof session.access_token !== 'string' || !Number.isFinite(session.expires_in) || session.expires_in <= 0) throw Error('Invalid session');
                 await founder(session.access_token);
                 result = new Response(null, { status: 303, headers: { ...headers, Location: config.origin + '/objects/founder' } });
-                result.headers.append('Set-Cookie', cookie(SESSION_COOKIE, session.access_token, Math.min(3600, Math.floor(session.expires_in))));
+                setSessionCookies(result, session);
             } catch {
                 result = new Response(null, { status: 303, headers: { ...headers, Location: '/objects/founder?signin=failed' } });
             }
@@ -167,7 +246,7 @@ export function createFounderHandlers(config: FounderConfig, dependencies: Depen
                 try { await supabase('/auth/v1/logout?scope=local', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }); } catch {}
             }
             const result = json({ authenticated: false });
-            result.headers.append('Set-Cookie', cookie(SESSION_COOKIE, '', 0));
+            clearSessionCookies(result);
             return result;
         }),
         publish: protect(async request => {
@@ -209,6 +288,18 @@ export function createFounderHandlers(config: FounderConfig, dependencies: Depen
             const entry = readPublicEntry(rows[0], dependencies.assets);
             await enqueueArchivePreview(entry.id, entry.draft);
             return json({ entry, alreadyPublished: false }, 201);
+        }),
+        unpublish: protect(async request => {
+            requireConfiguration();
+            sameOrigin(request);
+            await founder(readCookie(request, SESSION_COOKIE));
+            const input = await body(request, 2048);
+            if (typeof input.id !== 'string' || !PUBLIC_ID.test(input.id)) throw new RequestError(422, 'Select a published composition.');
+            const response = await supabase(`/rest/v1/collective_designs?id=eq.${encodeURIComponent(input.id)}&status=eq.published`, {
+                method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'hidden' }),
+            }, true);
+            if (!response.ok) throw new RequestError(503, 'The composition could not be unpublished.');
+            return json({ unpublished: true });
         }),
     };
 }

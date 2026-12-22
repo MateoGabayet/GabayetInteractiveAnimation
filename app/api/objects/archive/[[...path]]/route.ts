@@ -19,7 +19,12 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
     if (objectsPreviewOnly()) return previewDisabledResponse();
-    if (objectRoutePath(request, '/api/objects/archive') !== 'previews') return Response.json({ error: 'Unknown archive route.' }, { status: 404 });
+    const path = objectRoutePath(request, '/api/objects/archive');
+    if (path === 'unpublish') {
+        try { return await founderHandlers.unpublish(request); }
+        catch { return Response.json({ error: 'Founder authentication is required.' }, { status: 401 }); }
+    }
+    if (path !== 'previews') return Response.json({ error: 'Unknown archive route.' }, { status: 404 });
     try {
         await founderHandlers.assertFounder(request);
         return Response.json(await backfillArchivePreviews());

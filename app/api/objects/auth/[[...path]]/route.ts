@@ -15,8 +15,12 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
     if (objectsPreviewOnly()) return disabled();
-    if (objectRoutePath(request, '/api/objects/auth')) return Response.json({ error: 'Unknown authentication route.' }, { status: 404 });
-    return founderHandlers.signIn(request);
+    const path = objectRoutePath(request, '/api/objects/auth');
+    if (path === '') return founderHandlers.signIn(request);
+    if (path === 'password') return founderHandlers.passwordSignIn(request);
+    if (path === 'recover') return founderHandlers.recoverPassword(request);
+    if (path === 'set-password') return founderHandlers.setPassword(request);
+    return Response.json({ error: 'Unknown authentication route.' }, { status: 404 });
 }
 
 export async function DELETE(request: Request) {
