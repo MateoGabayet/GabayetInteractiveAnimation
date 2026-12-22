@@ -1,4 +1,4 @@
-import entries from './stencils.json';
+import entries from './stencils.json' with { type: 'json' };
 export const STENCILS = entries;
 export const ASSET_IDS = new Set(entries.map(s => s.id));
 const cache = new Map<string, Promise<HTMLImageElement>>();

@@ -1027,7 +1027,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                                         aria-label={`Open local draft ${String(index + 1).padStart(3, '0')}, ${PRODUCTS[entry.draft.product].label}`}>
                                         <SavedDesignThumbnail draft={entry.draft} />
                                         <span className={styles.designMeta}>
-                                            <strong>{PRODUCTS[entry.draft.product].label} · {String(index + 1).padStart(3, '0')}</strong>
+                                            <strong>{entry.name ?? PRODUCTS[entry.draft.product].label} · {String(index + 1).padStart(3, '0')}</strong>
                                             {entry.savedAt && <small>{new Date(entry.savedAt).toLocaleString()}</small>}
                                             <span className={styles.designOpen}>Open design ↗</span>
                                         </span>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ASSET_IDS } from '../../../lib/assets';
 import { DRAFT_KEY, LOCAL_DESIGNS_KEY, PRODUCTS, publicationSnapshot, readLocalDesigns } from '../design';
 import type { LocalDesign, PublicEntry } from '../design';
+import { mergeFounderCollection } from '../founder-collection';
 import SavedDesignThumbnail from '../saved-design-thumbnail';
 import ManufacturingPreview from '../manufacturing-preview';
 import styles from '../studio.module.css';
@@ -24,6 +25,7 @@ export default function FounderPublisher() {
     const [message, setMessage] = useState('');
     const [published, setPublished] = useState<PublicEntry | null>(null);
     const [inspectionOpen, setInspectionOpen] = useState(false);
+    const [collectionImporting, setCollectionImporting] = useState(false);
     const inFlight = useRef(false);
 
     async function checkSession() {
@@ -94,6 +96,20 @@ export default function FounderPublisher() {
             setMessage('Password updated. Sign in with your founder email and password.');
         } catch (error) { setMessage(error instanceof Error ? error.message : 'The password could not be updated.'); }
         finally { setBusy(false); }
+    }
+
+    function importFounderCollection() {
+        if (!window.confirm('Add the 20 private Founder’s Collection drafts to this browser? Existing drafts and published objects will not change.')) return;
+        setCollectionImporting(true);
+        try {
+            const current = readLocalDesigns(localStorage.getItem(LOCAL_DESIGNS_KEY), localStorage.getItem(DRAFT_KEY), ASSET_IDS);
+            const result = mergeFounderCollection(current);
+            if (result.entries.length > 100) throw Error('There is not enough private library space for all 20 drafts. Remove an unused private draft first.');
+            localStorage.setItem(LOCAL_DESIGNS_KEY, JSON.stringify({ version: 1, entries: result.entries }));
+            setEntries(result.entries);
+            setMessage(result.added ? `${result.added} Founder’s Collection drafts added privately. ${result.skipped ? `${result.skipped} already existed.` : ''}` : 'The Founder’s Collection is already in this browser.');
+        } catch (error) { setMessage(error instanceof Error ? error.message : 'The Founder’s Collection could not be imported. Existing drafts were not changed.'); }
+        finally { setCollectionImporting(false); }
     }
 
     useEffect(() => {
@@ -168,12 +184,13 @@ export default function FounderPublisher() {
         {session === 'signed-in' && <section aria-label="Choose a saved composition" className={styles.publicArchive}>
             <h2>My saved compositions</h2>
             <p>Nothing is shared until you select a design and explicitly publish it.</p>
+            <button type="button" disabled={busy || collectionImporting} onClick={importFounderCollection}>{collectionImporting ? 'Preparing drafts…' : 'Add Founder’s Collection · 20 private drafts'}</button>
             {!entries.length && <p>No saved designs in this browser yet. <Link href="/objects">Create and save a composition</Link>.</p>}
             <ul className={styles.publicGrid}>{entries.map((entry, index) => <li key={entry.id}>
                 <button className={styles.designCard} disabled={busy} aria-pressed={selected?.id === entry.id}
                     onClick={() => { setSelected(entry); setConsent(false); setPublished(null); setInspectionOpen(false); setMessage(''); }}>
                     <SavedDesignThumbnail draft={entry.draft} />
-                    <span className={styles.designMeta}><strong>{PRODUCTS[entry.draft.product].label} · Local draft {String(index + 1).padStart(3, '0')}</strong>
+                                    <span className={styles.designMeta}><strong>{entry.name ?? PRODUCTS[entry.draft.product].label} · Local draft {String(index + 1).padStart(3, '0')}</strong>
                         <span className={styles.designOpen}>{selected?.id === entry.id ? 'Selected for review' : 'Select for publication'}</span></span>
                 </button>
             </li>)}</ul>

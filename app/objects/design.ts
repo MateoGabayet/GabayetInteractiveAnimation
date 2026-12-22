@@ -239,7 +239,7 @@ export function historyReducer(history: History, action: HistoryAction): History
 // allocated by a shared server-side store, not by this local numbering.
 export const LOCAL_DESIGNS_KEY = 'gabayet-objects-local-designs-v1';
 export const MAX_LOCAL_DESIGNS = 100;
-export type LocalDesign = { id: string; savedAt: string | null; draft: Draft };
+export type LocalDesign = { id: string; savedAt: string | null; draft: Draft; name?: string; category?: string };
 
 export function readLocalDesigns(raw: string | null, legacy: string | null, assets: Set<string>): LocalDesign[] {
     if (raw === null) {
@@ -255,7 +255,10 @@ export function readLocalDesigns(raw: string | null, legacy: string | null, asse
             || (entry.savedAt !== null && (typeof entry.savedAt !== 'string' || !Number.isFinite(Date.parse(entry.savedAt))))
             || !entry.draft || typeof entry.draft !== 'object') throw Error('Invalid saved design');
         ids.add(entry.id);
-        return { id: entry.id, savedAt: entry.savedAt, draft: readDraft(JSON.stringify({ ...entry.draft, version: 1 }), assets) };
+        const normalized = { id: entry.id, savedAt: entry.savedAt, draft: readDraft(JSON.stringify({ ...entry.draft, version: 1 }), assets) } as LocalDesign;
+        if (typeof entry.name === 'string' && entry.name.length <= 80) normalized.name = entry.name;
+        if (typeof entry.category === 'string' && entry.category.length <= 80) normalized.category = entry.category;
+        return normalized;
     });
 }
 
