@@ -107,21 +107,6 @@ export default function FounderPublisher() {
         return () => window.removeEventListener('focus', load);
     }, [session]);
 
-    async function signIn(event: React.FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        setBusy(true);
-        setMessage('');
-        try {
-            const response = await fetch('/api/objects/auth', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }),
-            });
-            const result = await response.json();
-            if (!response.ok) throw Error(result.error);
-            setMessage('Check your email and open the sign-in link in this browser within 10 minutes. Then select a saved design here.');
-        } catch (error) { setMessage(error instanceof Error ? error.message : 'Sign-in failed. Please try again.'); }
-        finally { setBusy(false); }
-    }
-
     async function signOut() {
         setBusy(true);
         try {
@@ -173,13 +158,8 @@ export default function FounderPublisher() {
                 <label>Password<input type="password" required minLength={8} autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} /></label>
                 <button disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in'}</button>
                 <button type="button" disabled={busy} onClick={() => void recoverPassword()}>Send password recovery email</button>
-                <button type="button" disabled={busy} onClick={() => setPasswordOpen(value => !value)}>Set password using a sign-in link</button>
                 <p>Only the authorized founder can publish. Visitors can remix without signing in.</p>
             </form>
-            {passwordOpen && <form className={styles.founderForm} onSubmit={signIn}>
-                <label>Founder email<input type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
-                <button disabled={busy} type="submit">{busy ? 'Sending…' : 'Email me a secure sign-in link'}</button>
-            </form>}
         </>}
         {(recoveryToken || (session === 'signed-in' && passwordOpen)) && <form className={styles.founderForm} onSubmit={setFounderPassword}>
             <label>New password<input type="password" required minLength={8} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} /></label>

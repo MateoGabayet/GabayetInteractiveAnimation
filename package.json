@@ -8,6 +8,7 @@
   "start": "next start",
   "check": "tsc --noEmit",
   "backfill:archive-previews": "node --experimental-strip-types scripts/backfill-archive-previews.ts",
+  "founder:password": "node --env-file=.env.local scripts/set-founder-password.mjs",
   "test": "node --experimental-strip-types --test tests/*.test.mjs"
  },
  "dependencies": {
