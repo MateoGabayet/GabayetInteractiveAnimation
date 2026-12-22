@@ -51,7 +51,6 @@ export default function Archive() {
         <header className={styles.header}>
             <nav className={styles.archiveNav} aria-label="Objects navigation">
                 <Link href="/objects">← Create an object</Link>
-                <Link href="/gallery">SVG gallery</Link>
                 <Link className={styles.publishLink} href="/objects/founder">Publish a composition ↗</Link>
                 <BasketButton />
             </nav>
