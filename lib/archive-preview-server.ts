@@ -39,7 +39,7 @@ async function supabase(path: string, init: RequestInit = {}) {
 }
 
 async function publishedRow(id: string) {
-    const response = await supabase(`/rest/v1/collective_designs?select=id,object_number,composition,preview_status,preview_attempts,front_preview_path,back_preview_path,preview_generated_at&id=eq.${encodeURIComponent(id)}&status=eq.published&limit=1`);
+    const response = await supabase(`/rest/v1/collective_designs?select=id,object_number::text,composition,preview_status,preview_attempts,front_preview_path,back_preview_path,preview_generated_at&id=eq.${encodeURIComponent(id)}&status=eq.published&limit=1`);
     if (!response.ok) throw Error('Archive lookup failed.');
     const rows = await response.json() as ArchiveRow[];
     return rows[0] ?? null;
@@ -102,8 +102,9 @@ export function enqueueArchivePreview(id: string, draft: Draft) {
     return promise;
 }
 
-export async function backfillArchivePreviews() {
-    const response = await supabase('/rest/v1/collective_designs?select=id,composition,preview_status,preview_attempts&status=eq.published&preview_status=neq.ready&order=object_number.asc&limit=100');
+export async function backfillArchivePreviews(forceReady = false) {
+    const statusFilter = forceReady ? '' : '&preview_status=neq.ready';
+    const response = await supabase(`/rest/v1/collective_designs?select=id,composition,preview_status,preview_attempts&status=eq.published${statusFilter}&order=object_number.asc&limit=100`);
     if (!response.ok) throw Error('Archive backfill lookup failed.');
     const rows = await response.json() as Array<{ id: string; composition: unknown }>;
     let completed = 0;
@@ -117,7 +118,7 @@ export async function backfillArchivePreviews() {
 export async function archivePage(offset: number, limit: number) {
     const safeOffset = Math.max(0, Math.min(10000, Math.floor(offset)));
     const safeLimit = Math.max(1, Math.min(24, Math.floor(limit)));
-    const response = await supabase(`/rest/v1/collective_designs?select=id,object_number,composition,preview_status,preview_attempts,front_preview_path,back_preview_path,preview_generated_at&status=eq.published&order=object_number.desc&offset=${safeOffset}&limit=${safeLimit + 1}`);
+    const response = await supabase(`/rest/v1/collective_designs?select=id,object_number::text,composition,preview_status,preview_attempts,front_preview_path,back_preview_path,preview_generated_at&status=eq.published&order=object_number.desc&offset=${safeOffset}&limit=${safeLimit + 1}`);
     if (!response.ok) throw Error('Archive lookup failed.');
     const rows = await response.json() as ArchiveRow[];
     const hasMore = rows.length > safeLimit;
