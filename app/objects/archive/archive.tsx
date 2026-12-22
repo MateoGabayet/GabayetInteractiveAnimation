@@ -8,7 +8,7 @@ import type { PublicEntry } from '../design';
 import styles from '../studio.module.css';
 import { BasketButton, useBasket } from '../basket';
 import ArchiveGarmentViewer from './archive-garment-viewer';
-import ArchiveMockupPair from './archive-mockup-pair';
+import ArchiveDesktopPreview from './archive-desktop-preview';
 
 type ArchiveCardEntry = { entry: PublicEntry; previewStatus: string; frontPreviewUrl: string | null; backPreviewUrl: string | null };
 type ArchiveState = { kind: 'loading' | 'error' | 'ready'; entries: ArchiveCardEntry[]; hasMore: boolean };
@@ -77,7 +77,7 @@ export default function Archive() {
                         {state.entries.map(({ entry, previewStatus, frontPreviewUrl, backPreviewUrl }) => <li key={entry.id}>
                             <button type="button" className={styles.archivePreviewTrigger}
                                 onClick={() => setViewerEntry(entry)} aria-label={`Inspect OBJECT No. ${entry.number.padStart(6, '0')} in 3D`}>
-                                <ArchiveMockupPair frontUrl={frontPreviewUrl} backUrl={backPreviewUrl} status={previewStatus} />
+                                <ArchiveDesktopPreview draft={entry.draft} frontUrl={frontPreviewUrl} backUrl={backPreviewUrl} status={previewStatus} />
                                 <span className={styles.archiveInspectLabel}>Inspect in 3D ↗</span>
                             </button>
                             <div className={styles.designMeta}>
@@ -102,11 +102,17 @@ export default function Archive() {
 function ArchiveActions({ entry }: { entry: PublicEntry }) {
     const { configure } = useBasket();
     return <div className={styles.archiveActions}>
-        <button type="button" onClick={() => configure(entry.draft, 'archive', entry.number)}>Shop this design</button>
-        <button type="button" onClick={() => {
+        <button type="button" onClick={() => configure(entry.draft, 'archive', entry.number)}>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M5 8h14l-1 13H6L5 8ZM9 8V6a3 3 0 0 1 6 0v2" /></svg>
+            <span>Add to basket</span>
+        </button>
+        <button type="button" className={styles.archiveIconButton} onClick={() => {
             const text = `Explore OBJECT No. ${entry.number.padStart(6, '0')} in GABAYET Objects: ${window.location.origin}/objects/remix/${entry.id}`;
             if (navigator.share) void navigator.share({ title: 'GABAYET Objects', text });
             else void navigator.clipboard?.writeText(text);
-        }}>Share</button>
+        }} aria-label={`Share OBJECT No. ${entry.number.padStart(6, '0')}`} title="Share design">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V3m-4 4 4-4 4 4M8 9H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1h-3" /></svg>
+            <span className={styles.srOnly}>Share</span>
+        </button>
     </div>;
 }
