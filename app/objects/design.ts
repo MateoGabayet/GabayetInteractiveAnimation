@@ -114,6 +114,17 @@ export function getWrapLayers(draft: Draft, product: Product): Layer[] {
     );
 }
 
+export function clearArtwork(draft: Draft, product: Product = draft.product): Draft {
+    const designs = {
+        ...draft.designs,
+        [`${product}:front`]: [],
+        [`${product}:back`]: [],
+    } as Draft['designs'];
+    return draft.wraps
+        ? { ...draft, designs, wraps: { ...draft.wraps, [product]: [] } }
+        : { ...draft, designs };
+}
+
 export function withCoverage(draft: Draft, coverage: Coverage): Draft {
     const { product, side } = draft;
     const wasWrapped = getCoverage(draft, product, side) === 'all-over';

@@ -5,12 +5,12 @@ import type { CSSProperties, MouseEvent, PointerEvent } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { ASSET_IDS, colorStencil, loadStencil, STENCILS } from '../../lib/assets';
-import { COLORS, DRAFT_KEY, EMPTY_DRAFT, INKS, MAX_LAYERS, MAX_WRAP_LAYERS, MAX_SCALE, MIN_AREA_SIZE, PRODUCTS, fitArea, getArea, getCoverage, getWrapLayers, historyReducer, withCoverage, newStudioDraft } from './design';
+import { COLORS, DRAFT_KEY, EMPTY_DRAFT, INKS, MAX_LAYERS, MAX_WRAP_LAYERS, MAX_SCALE, MIN_AREA_SIZE, PRODUCTS, clearArtwork, fitArea, getArea, getCoverage, getWrapLayers, historyReducer, withCoverage, newStudioDraft } from './design';
 import { LOCAL_DESIGNS_KEY, MAX_LOCAL_DESIGNS, appendLocalDesign, readLocalDesigns } from './design';
 import type { Area, Coverage, Draft, Layer, LocalDesign, Side } from './design';
 import { drawLayers, exportArtwork, layerBox } from './render';
 import { rectDropPoint } from './stencil-drop';
-import { archiveSwipeDirection, moveLayerToLayer } from './studio-interaction';
+import { archiveSwipeDirection, duplicateLayerById, moveLayerToLayer, removeLayerById, updateLayerById } from './studio-interaction';
 import type { DropPoint, GarmentDropResolver } from './stencil-drop';
 import styles from './studio.module.css';
 import SavedDesignThumbnail from './saved-design-thumbnail';
@@ -291,8 +291,20 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     }
 
     function removeLayer(id: string) {
-        editLayers(previous => previous.filter(layer => layer.id !== id));
+        editLayers(previous => removeLayerById(previous, id));
         if (selected === id) setSelected(undefined);
+    }
+
+    function clearDesign() {
+        if (!layers.length || !window.confirm('Clear all artwork from the front and back of this garment?')) return;
+        setDraft(previous => clearArtwork(previous));
+        setSelected(undefined);
+        setPortraitColorLayerId(undefined);
+        setStatus('Design cleared. Undo is available.');
+    }
+
+    function stopLayerControlPointer(event: PointerEvent<HTMLButtonElement>) {
+        event.stopPropagation();
     }
 
     function toggleMobilePanel(panel: MobilePanel) {
@@ -327,7 +339,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
     }
 
     function updateLayer(id: string, changes: Partial<Layer>) {
-        editLayers(previous => previous.map(layer => layer.id === id ? { ...layer, ...changes } : layer),
+        editLayers(previous => updateLayerById(previous, id, changes),
             phoneLayout && !touchEdit.current ? undefined : id + Object.keys(changes).join());
     }
 
@@ -458,10 +470,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
             x: layer.x > 93 ? layer.x - 7 : layer.x + 7,
             y: layer.y > 93 ? layer.y - 7 : layer.y + 7,
         };
-        editLayers(previous => {
-            const index = previous.findIndex(entry => entry.id === layer.id);
-            return [...previous.slice(0, index + 1), copy, ...previous.slice(index + 1)];
-        });
+        editLayers(previous => duplicateLayerById(previous, layer.id, copy));
         setSelected(copy.id);
     }
 
@@ -916,21 +925,21 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                                     <span className={styles.ink} style={{ background: layer.color }} />
                                     {layers.length - index}. {STENCILS.find(asset => asset.id === layer.asset)?.name}
                                 </button>
-                                <button type="button" className={styles.layerColorButton} title={`Edit ink colour for layer ${layers.length - index}`} aria-label={`Colour for layer ${layers.length - index}`} onClick={() => { setSelected(layer.id); setPortraitColorLayerId(current => current === layer.id ? undefined : layer.id); }}>
+                                <button type="button" className={styles.layerColorButton} title={`Edit ink colour for layer ${layers.length - index}`} aria-label={`Colour for layer ${layers.length - index}`} onPointerDown={stopLayerControlPointer} onClick={event => { event.stopPropagation(); setSelected(layer.id); setPortraitColorLayerId(current => current === layer.id ? undefined : layer.id); }}>
                                     <span style={{ backgroundColor: layer.color }} aria-hidden="true" />
                                     <small aria-hidden="true">{layers.length - index}</small>
                                 </button>
                                 <button type="button" disabled={atLimit}
                                     aria-label={`Duplicate layer ${layers.length - index}`}
                                     className={styles.layerDuplicate} title="Duplicate layer"
-                                    onClick={() => duplicateLayer(layer)}>D</button>
+                                    onPointerDown={stopLayerControlPointer} onClick={event => { event.stopPropagation(); duplicateLayer(layer); }}>D</button>
                                 <button type="button" className={styles.removeLayer}
                                     aria-label={`Delete layer ${layers.length - index}, ${STENCILS.find(asset => asset.id === layer.asset)?.name ?? 'stencil'}`}
                                     title="Delete layer (undo available)"
-                                    onClick={() => removeLayer(layer.id)}>×</button>
+                                    onPointerDown={stopLayerControlPointer} onClick={event => { event.stopPropagation(); removeLayer(layer.id); }}>×</button>
                                 {portraitColorLayerId === layer.id && <div className={styles.layerColorMenu} role="group" aria-label={`Colour choices for layer ${layers.length - index}`}>
-                                    {INK_SWATCHES.map(([name, color]) => <button key={color} type="button" className={styles.layerInkChoice} style={{ backgroundColor: color }} aria-label={`Ink: ${name}`} title={name} onClick={() => { updateLayer(layer.id, { color }); setSelected(layer.id); setPortraitColorLayerId(undefined); }} />)}
-                                    <label className={styles.layerCustomColor} title="Custom stencil ink">
+                                    {INK_SWATCHES.map(([name, color]) => <button key={color} type="button" className={styles.layerInkChoice} style={{ backgroundColor: color }} aria-label={`Ink: ${name}`} title={name} onPointerDown={stopLayerControlPointer} onClick={event => { event.stopPropagation(); updateLayer(layer.id, { color }); setSelected(layer.id); setPortraitColorLayerId(undefined); }} />)}
+                                    <label className={styles.layerCustomColor} title="Custom stencil ink" onPointerDown={event => event.stopPropagation()}>
                                         <span aria-hidden="true">+</span>
                                         <input type="color" value={layer.color} aria-label="Custom stencil ink" onChange={event => { updateLayer(layer.id, { color: event.target.value }); setSelected(layer.id); }} />
                                     </label>
@@ -939,6 +948,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                         ))}
                     </ol>
                     </div>
+                    <button type="button" className={styles.clearDesignButton} disabled={!layers.length} onClick={clearDesign}>Clear design</button>
                     <button type="button" className={`${styles.inspectorSectionToggle} ${styles.inksSectionToggle}`} aria-expanded={inksSectionOpen} aria-controls="objects-ink-controls"
                         onClick={toggleInksSection}><span>Inks <small>{INK_SWATCHES.length}</small></span><b aria-hidden="true">{inksSectionOpen ? '−' : '+'}</b></button>
                     <div id="objects-ink-controls" className={`${styles.controls} ${inksSectionOpen ? styles.inkSectionOpen : styles.inkSectionCollapsed}`}>

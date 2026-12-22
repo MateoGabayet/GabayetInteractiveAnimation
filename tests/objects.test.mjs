@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EMPTY_DRAFT, MAX_SCALE, PRODUCTS, appendLocalDesign, readLocalDesigns, getArea, getCoverage, getWrapLayers, historyReducer, readDraft, withCoverage } from '../app/objects/design.ts';
+import { EMPTY_DRAFT, MAX_SCALE, PRODUCTS, appendLocalDesign, clearArtwork, readLocalDesigns, getArea, getCoverage, getWrapLayers, historyReducer, readDraft, withCoverage } from '../app/objects/design.ts';
 import { RESTING_FABRIC, stepFabric } from '../app/objects/fabric-response.ts';
 import { ghostBody, projectBody } from '../app/objects/ghost-body.ts';
 
@@ -167,6 +167,51 @@ test('dragging layers moves the actual bottom-to-top composition, not just its d
     assert.equal(moveLayerToLayer(layers, 'middle', 'middle'), layers);
     assert.equal(moveLayerToLayer(layers, 'missing', 'top'), layers);
     assert.deepEqual(layers.map(layer => layer.id), ['bottom','middle','top']);
+});
+
+test('individual layer controls update, duplicate, delete and reorder by stable id', async () => {
+    const { duplicateLayerById, moveLayerToLayer, removeLayerById, updateLayerById } = await import('../app/objects/studio-interaction.ts');
+    const layers = [
+        { id: 'bottom', color: '#111111', x: 10 },
+        { id: 'top', color: '#222222', x: 20 },
+    ];
+    const updated = updateLayerById(layers, 'top', { color: '#ff0000', x: 44 });
+    assert.deepEqual(updated[1], { id: 'top', color: '#ff0000', x: 44 });
+    const copy = { ...updated[1], id: 'copy', x: 51 };
+    assert.deepEqual(duplicateLayerById(updated, 'top', copy).map(layer => layer.id), ['bottom', 'top', 'copy']);
+    assert.deepEqual(removeLayerById(updated, 'top').map(layer => layer.id), ['bottom']);
+    assert.deepEqual(moveLayerToLayer(updated, 'bottom', 'top').map(layer => layer.id), ['top', 'bottom']);
+});
+
+test('clear artwork removes both sides and wrap layers without changing product configuration', () => {
+    const front = { id: 'front', asset: 'known', color: '#df432c', x: 50, y: 50, size: 100, rotation: 0 };
+    const back = { ...front, id: 'back' };
+    const draft = {
+        ...EMPTY_DRAFT,
+        product: 'shirt',
+        colors: { shirt: '#292728' },
+        methods: { shirt: 'all-over' },
+        coverages: { 'shirt:front': 'all-over', 'shirt:back': 'all-over' },
+        designs: { 'shirt:front': [front], 'shirt:back': [back] },
+        wraps: { shirt: [front, back] },
+    };
+    const cleared = clearArtwork(draft);
+    assert.deepEqual(cleared.designs['shirt:front'], []);
+    assert.deepEqual(cleared.designs['shirt:back'], []);
+    assert.deepEqual(cleared.wraps.shirt, []);
+    assert.equal(cleared.colors.shirt, '#292728');
+    assert.equal(cleared.methods.shirt, 'all-over');
+    assert.deepEqual(cleared.coverages, draft.coverages);
+});
+
+test('clearing artwork is one undoable operation and redo restores it', () => {
+    const layer = { id: 'layer', asset: 'known', color: '#df432c', x: 50, y: 50, size: 100, rotation: 0 };
+    const initial = { ...EMPTY_DRAFT, designs: { 'shirt:front': [layer] } };
+    const edited = historyReducer({ past: [], present: initial, future: [] }, { type: 'edit', update: clearArtwork, time: 1 });
+    assert.deepEqual(edited.present.designs['shirt:front'], []);
+    assert.equal(edited.past.length, 1);
+    assert.deepEqual(historyReducer(edited, { type: 'undo' }).present, initial);
+    assert.deepEqual(historyReducer(edited, { type: 'redo' }).present.designs['shirt:front'], []);
 });
 test('archive swipes distinguish horizontal browsing from upward stencil placement', async () => {
     const { archiveSwipeDirection } = await import('../app/objects/studio-interaction.ts');
