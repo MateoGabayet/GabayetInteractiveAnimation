@@ -2,7 +2,7 @@
  "name": "gabayet-live-studio",
  "version": "1.0.0",
  "private": true,
-  "scripts": {
+ "scripts": {
   "dev": "next dev --turbopack",
   "build": "next build --turbopack",
   "start": "next start",
@@ -12,6 +12,7 @@
   "test": "node --experimental-strip-types --test tests/*.test.mjs"
  },
  "dependencies": {
+  "@supabase/supabase-js": "^2.121.0",
   "next": "16.5.2",
   "peerjs": "1.5.5",
   "qrcode-generator": "1.4.4",
