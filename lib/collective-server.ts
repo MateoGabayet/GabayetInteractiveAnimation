@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { PUBLIC_ID, publicationSnapshot, readPublicEntry } from '../app/objects/design.ts';
+import { enqueueArchivePreview } from './archive-preview-server.ts';
 
 export type FounderConfig = { url: string; publicKey: string; secretKey: string; founderId: string; founderEmail: string; origin: string };
 type Dependencies = { assets: Set<string>; fetch?: typeof fetch; now?: () => number };
@@ -103,6 +104,11 @@ export function createFounderHandlers(config: FounderConfig, dependencies: Depen
         }
     };
     return {
+        assertFounder: async (request: Request) => {
+            requireConfiguration();
+            sameOrigin(request);
+            return founder(readCookie(request, SESSION_COOKIE));
+        },
         session: protect(async request => {
             if (!configured) return json({ configured: false, authenticated: false });
             try { await founder(readCookie(request, SESSION_COOKIE)); }
@@ -200,7 +206,9 @@ export function createFounderHandlers(config: FounderConfig, dependencies: Depen
             }
             if (!response.ok) throw new RequestError(503, 'Publication could not be confirmed. Retry this same design safely.');
             const rows = await response.json();
-            return json({ entry: readPublicEntry(rows[0], dependencies.assets), alreadyPublished: false }, 201);
+            const entry = readPublicEntry(rows[0], dependencies.assets);
+            await enqueueArchivePreview(entry.id, entry.draft);
+            return json({ entry, alreadyPublished: false }, 201);
         }),
     };
 }

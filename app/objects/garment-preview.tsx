@@ -576,7 +576,12 @@ export default function GarmentPreview(props: Props) {
                 }));
             }
             setArtworkError(results.some(result => result.status === 'rejected'));
-        }).catch(() => { if (current) setArtworkError(true); });
+        }).catch(() => {
+            if (current) {
+                setArtworkError(true);
+                props.onSnapshotError?.();
+            }
+        });
         return () => { current = false; };
     }, [draft]);
 
