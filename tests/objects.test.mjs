@@ -220,3 +220,15 @@ test('archive swipes distinguish horizontal browsing from upward stencil placeme
     assert.equal(archiveSwipeDirection(20, 0), 0);
     assert.equal(archiveSwipeDirection(45, -100), 0);
 });
+
+test('consolidated Objects API paths preserve every endpoint namespace', async () => {
+    const { objectRoutePath } = await import('../lib/objects-route-path.ts');
+    const request = path => new Request(`https://objects.test${path}`);
+    assert.equal(objectRoutePath(request('/api/objects/auth'), '/api/objects/auth'), '');
+    assert.equal(objectRoutePath(request('/api/objects/auth/callback'), '/api/objects/auth'), 'callback');
+    assert.equal(objectRoutePath(request('/api/objects/archive'), '/api/objects/archive'), '');
+    assert.equal(objectRoutePath(request('/api/objects/archive/previews'), '/api/objects/archive'), 'previews');
+    for (const endpoint of ['basket-quote', 'basket-session', 'catalog', 'countries', 'mockup', 'publish', 'result', 'session', 'shipping', 'status', 'webhook']) {
+        assert.equal(objectRoutePath(request(`/api/objects/checkout/${endpoint}`), '/api/objects/checkout'), endpoint);
+    }
+});
