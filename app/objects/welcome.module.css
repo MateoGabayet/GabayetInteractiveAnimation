@@ -1,0 +1,36 @@
+.welcome { min-height: 100svh; box-sizing: border-box; padding: 18px clamp(18px, 4vw, 64px) 28px; color: #252421; background: #f9f6ee; }
+.header { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 14px; border-bottom: 1px solid #cbc6ba; }
+.header h1 { margin: 0; font: 700 clamp(24px, 3vw, 42px)/.9 Arial, sans-serif; letter-spacing: -.08em; }
+.header nav { display: flex; align-items: center; gap: 14px; font-size: 12px; }
+.header a, .welcome footer a { color: inherit; text-decoration: none; }
+.header a:hover, .welcome footer a:hover { text-decoration: underline; }
+.eyebrow { margin: 0 0 4px; color: #68655d; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; }
+.intro { max-width: 780px; margin: clamp(38px, 8vh, 84px) auto 28px; text-align: center; }
+.intro h2 { margin: 0; font: 700 clamp(38px, 7vw, 92px)/.92 Arial, sans-serif; letter-spacing: -.08em; }
+.intro h2 em { font: italic 400 1.03em Georgia, serif; letter-spacing: -.07em; }
+.intro > p:last-child { margin: 15px 0 0; color: #59554c; font-size: 13px; }
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 2vw, 24px); max-width: 1120px; margin: 0 auto; }
+.choice { display: grid; grid-template-rows: minmax(240px, 1fr) auto; min-width: 0; padding: 0; color: inherit; text-align: left; text-decoration: none; background: #ece7db; border: 1px solid #cbc6ba; cursor: pointer; }
+.choice:hover, .choice:focus-visible { border-color: #252421; outline: 0; box-shadow: 4px 4px 0 #252421; }
+.preview { display: grid; place-items: center; min-height: 250px; padding: clamp(18px, 4vw, 42px); background: #e8e3d7; overflow: hidden; }
+.preview > svg { width: min(100%, 310px); height: 100%; filter: drop-shadow(1px 9px 9px #33270f28); }
+.archivePreview { padding: clamp(12px, 2vw, 24px); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: min(100%, 490px); height: 100%; }
+.pair img { width: 100%; height: 100%; min-width: 0; object-fit: contain; }
+.choiceCopy { display: grid; gap: 5px; padding: 16px 18px 18px; background: #f9f6ee; }
+.choiceCopy strong { font-size: 14px; letter-spacing: .04em; }
+.choiceCopy small { color: #59554c; font-size: 12px; }
+.resume { display: block; margin: 22px auto 0; padding: 8px 12px; color: #252421; background: transparent; border: 1px solid #cbc6ba; cursor: pointer; }
+.resume:hover, .resume:focus-visible { border-color: #252421; outline: 0; }
+.welcome footer { margin-top: 24px; text-align: center; color: #59554c; font-size: 12px; }
+@media (max-width: 640px) {
+    .welcome { padding-inline: 12px; }
+    .header { padding-bottom: 10px; }
+    .header nav > a { display: none; }
+    .intro { margin: 32px auto 18px; }
+    .intro h2 { font-size: clamp(34px, 11vw, 58px); }
+    .choices { grid-template-columns: 1fr; gap: 12px; }
+    .choice { grid-template-rows: minmax(170px, 34svh) auto; }
+    .preview { min-height: 170px; padding: 12px; }
+    .choiceCopy { padding: 12px 14px 14px; }
+}

@@ -118,7 +118,9 @@ export async function backfillArchivePreviews(forceReady = false) {
 export async function archivePage(offset: number, limit: number) {
     const safeOffset = Math.max(0, Math.min(10000, Math.floor(offset)));
     const safeLimit = Math.max(1, Math.min(24, Math.floor(limit)));
-    const response = await supabase(`/rest/v1/collective_designs?select=id,object_number::text,composition,preview_status,preview_attempts,front_preview_path,back_preview_path,preview_generated_at&status=eq.published&order=object_number.desc&offset=${safeOffset}&limit=${safeLimit + 1}`);
+    const response = await supabase(`/rest/v1/collective_designs?select=id,object_number::text,composition,preview_status,preview_attempts,front_preview_path,back_preview_path,preview_generated_at&status=eq.published&order=object_number.desc&offset=${safeOffset}&limit=${safeLimit + 1}`, {
+        headers: { Prefer: 'count=exact' },
+    });
     if (!response.ok) throw Error('Archive lookup failed.');
     const rows = await response.json() as ArchiveRow[];
     const hasMore = rows.length > safeLimit;
@@ -133,5 +135,7 @@ export async function archivePage(offset: number, limit: number) {
             back_preview_url: validPaths ? await signArchivePreview(row.back_preview_path!) : null,
         });
     }
-    return { entries, hasMore };
+    const totalValue = response.headers.get('content-range')?.split('/').at(-1);
+    const total = totalValue && totalValue !== '*' ? Number(totalValue) : undefined;
+    return { entries, hasMore, total: Number.isFinite(total) ? total : undefined };
 }

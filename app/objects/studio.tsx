@@ -76,7 +76,7 @@ function StencilTile({ asset, onAdd, disabled, onPointerDown, onPointerMove, onP
     );
 }
 
-export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly = true }: { initialDraft?: Draft; sourceNumber?: string; previewOnly?: boolean }) {
+export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly = true, onWelcome }: { initialDraft?: Draft; sourceNumber?: string; previewOnly?: boolean; onWelcome?: (draft: Draft) => void }) {
     const [history, dispatch] = useReducer(historyReducer, { past: [], present: initialDraft ?? newStudioDraft(), future: [] });
     const draft = history.present;
     const touchEdit = useRef<string | undefined>(undefined);
@@ -680,6 +680,7 @@ export default function ObjectsStudio({ initialDraft, sourceNumber, previewOnly 
                     <h1>GABAYET <em>Objects</em></h1>
                     {previewOnly && <span className={styles.previewModeLabel}>Creative preview · Orders closed</span>}
                     <nav className={styles.archiveNav} aria-label="Objects navigation">
+                        {onWelcome && <button type="button" className={styles.welcomeNav} onClick={() => onWelcome(draft)}>Objects home</button>}
                         <Link href="/objects/archive">Collective Archive</Link>
                     </nav>
                 </div>

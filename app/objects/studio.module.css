@@ -385,6 +385,8 @@
 .editorIdentity h1 { margin: 0; font-size: 23px; line-height: 1; letter-spacing: -.055em; white-space: nowrap; }
 .editorIdentity h1 em { font: italic 400 1.08em Georgia, serif; }
 .editorIdentity .archiveNav { gap: 12px; font-size: 12px; }
+.editorIdentity .welcomeNav { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.editorIdentity .welcomeNav:hover { text-decoration: underline; }
 .editorShell .header { padding: 9px 0; gap: 8px 16px; }
 .shell .publishLink { display: inline-flex; align-items: center; justify-content: center; background: #252421; color: #f9f6ee; border: 1px solid #252421; padding: 8px 11px; text-decoration: none; font-weight: 600; font-size: 12px; }
 .shell .publishLink:hover { text-decoration: underline; }
